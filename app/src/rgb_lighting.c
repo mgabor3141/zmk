@@ -40,6 +40,7 @@
 #include <zmk/events/caps_word_state_changed.h>
 #include <zmk/events/endpoint_changed.h>
 #include <zmk/events/hid_indicators_changed.h>
+#include <zmk/events/keycode_state_changed.h>
 #include <zmk/events/layer_state_changed.h>
 #include <zmk/events/mic_mute_state_changed.h>
 #include <zmk/events/position_state_changed.h>
@@ -170,10 +171,11 @@ static bool mic_muted;
 
 #if LAYER_FEATURES
 
-/* Set when a key is pressed while a late hint layer is already held, which
- * means the layer is being used rather than merely held idle. The press that
- * activates the layer itself happens before it becomes active, so it does not
- * count. Cleared when the layer is released. */
+/* Set when a late hint layer produces a keycode, which means the layer is being
+ * used rather than merely held idle. Working from keycodes instead of key
+ * presses is what keeps the layer's own key out of it: holding Nav or Function
+ * emits nothing by itself, so it can never count as usage no matter how the
+ * press event and the layer change happen to be ordered. Cleared on release. */
 static bool key_used;
 
 static bool status_layer_held(void) {
@@ -242,10 +244,8 @@ static void gate_cb(struct k_work *work) {
 
 static K_WORK_DELAYABLE_DEFINE(gate_work, gate_cb);
 
-/* key_pressed: true on a key press, false on a release or a layer change.
- * Pressing a key on the layer before the wait is over means the hand is busy:
- * the hints then stay dark for the rest of this hold of the layer. */
-static void gate_evaluate(bool key_pressed) {
+/* Called on a layer change, and when something was actually typed. */
+static void gate_evaluate(bool used) {
     if (!any_late_hint_layer()) {
         key_used = false;
         gate_close();
@@ -256,10 +256,8 @@ static void gate_evaluate(bool key_pressed) {
         return; /* already showing: stays until the layer is released */
     }
 
-    if (key_pressed) {
+    if (used) {
         key_used = true;
-        gate_cancel();
-        return;
     }
 
     if (key_used) {
@@ -323,19 +321,25 @@ static bool state_wanted(void) {
 #endif
 }
 
-/* Dim red across both top rows while the microphone is muted. Drawn under the
- * state lights and the hints, so a momentary layer overrides it.
+/* Red across both top rows while the microphone is muted: at full brightness
+ * when the keyboard is on USB, dim on battery. Drawn under the state lights and
+ * the hints, so a momentary layer overrides it.
  * LH row 1: 26 22 17 12 7 3, RH row 1: 3 7 12 17 22 26 - the same numbers. */
 static const uint8_t bar_pixels[] = {3, 7, 12, 17, 22, 26};
-#define BAR_COLOR                                                                                  \
-    {.r = (CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 4), .g = 0, .b = 0}
+
+static bool usb_powered(void);
 
 static void compose_bar(struct led_rgb *frame) {
     if (!mic_muted) {
         return;
     }
+
+    uint8_t level = usb_powered() ? CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX
+                                  : CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 4;
+    struct led_rgb red = {.r = level, .g = 0, .b = 0};
+
     for (int i = 0; i < ARRAY_SIZE(bar_pixels); i++) {
-        frame[bar_pixels[i]] = (struct led_rgb)BAR_COLOR;
+        frame[bar_pixels[i]] = red;
     }
 }
 
@@ -848,16 +852,17 @@ ZMK_SUBSCRIPTION(rgb_lighting, zmk_split_layer_state_changed);
 
 #if LAYER_FEATURES
 
-/* Any key press or release restarts the idle wait. */
+/* Something was typed: the layer is in use, so its hints stay dark. */
 static int lighting_key_listener(const zmk_event_t *eh) {
-    if (as_zmk_position_state_changed(eh)) {
+    const struct zmk_keycode_state_changed *ev = as_zmk_keycode_state_changed(eh);
+    if (ev && ev->state) {
         gate_evaluate(true);
     }
     return ZMK_EV_EVENT_BUBBLE;
 }
 
 ZMK_LISTENER(rgb_lighting_keys, lighting_key_listener);
-ZMK_SUBSCRIPTION(rgb_lighting_keys, zmk_position_state_changed);
+ZMK_SUBSCRIPTION(rgb_lighting_keys, zmk_keycode_state_changed);
 
 #endif /* LAYER_FEATURES */
 
