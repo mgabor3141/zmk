@@ -81,7 +81,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 /* How long a momentary layer has to be held with no key pressed before its
  * hints come up. */
-#define HINT_DELAY_MS 1000
+#define HINT_DELAY_MS 500
 
 static const struct device *const led_strip = DEVICE_DT_GET(STRIP_CHOSEN);
 
@@ -287,21 +287,27 @@ struct layer_indicator_set {
 
 #define BRT CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX
 #define DIM (CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 4)
+#define HALF (CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 2)
 
-/* HINT_RGB takes a web colour and scales it to DIM, so every hint follows the
- * brightness setting. */
-#define HINT_RGB(R, G, B)                                                                          \
-    {.r = (DIM * (R)) / 0xff, .g = (DIM * (G)) / 0xff, .b = (DIM * (B)) / 0xff}
+/* HINT_AT takes a web colour and scales it to the given level, so every hint
+ * follows the brightness setting. Momentary layers (Nav, Function and the
+ * status picture) are drawn at half brightness because they only appear while
+ * the hand is on that layer; always-on hints such as Gaming stay at DIM. */
+#define HINT_AT(LEVEL, R, G, B)                                                                    \
+    {.r = ((LEVEL) * (R)) / 0xff, .g = ((LEVEL) * (G)) / 0xff, .b = ((LEVEL) * (B)) / 0xff}
 
-#define C_SKY HINT_RGB(0x22, 0xD3, 0xEE)    /* cyan */
-#define C_AMBER HINT_RGB(0xFB, 0xBF, 0x24)  /* amber */
-#define C_VIOLET HINT_RGB(0xC0, 0x84, 0xFC) /* violet */
-#define C_TEAL HINT_RGB(0x14, 0xB8, 0xA6)   /* operator teal */
-#define C_SLATE HINT_RGB(0x64, 0x74, 0x8B)  /* Tab */
-#define C_INDIGO HINT_RGB(0x63, 0x66, 0xF1) /* Enter */
-#define C_GREEN HINT_RGB(0x34, 0xD3, 0x99)  /* F13-F16 */
-#define C_ORANGE HINT_RGB(0xFB, 0x92, 0x3C) /* F17-F20 */
-#define C_BLUE HINT_RGB(0x60, 0xA5, 0xFA)   /* F21-F24 */
+#define C_SKY HINT_AT(HALF, 0x22, 0xD3, 0xEE)    /* cyan */
+#define C_AMBER HINT_AT(HALF, 0xFB, 0xBF, 0x24)  /* amber */
+#define C_VIOLET HINT_AT(HALF, 0xC0, 0x84, 0xFC) /* violet */
+#define C_TEAL HINT_AT(HALF, 0x14, 0xB8, 0xA6)   /* operator teal */
+#define C_SLATE HINT_AT(HALF, 0x64, 0x74, 0x8B)  /* Tab */
+#define C_INDIGO HINT_AT(HALF, 0x63, 0x66, 0xF1) /* Enter */
+#define C_GREEN HINT_AT(HALF, 0x34, 0xD3, 0x99)  /* F13-F16 */
+#define C_ORANGE HINT_AT(HALF, 0xFB, 0x92, 0x3C) /* F17-F20 */
+#define C_BLUE HINT_AT(HALF, 0x60, 0xA5, 0xFA)   /* F21-F24 */
+
+/* The one always-on hint layer stays at DIM. */
+#define C_SKY_DIM HINT_AT(DIM, 0x22, 0xD3, 0xEE)
 
 #if LAYER_FEATURES
 static const struct key_indicator caps_word_indicators[] = {
@@ -381,10 +387,10 @@ static const struct key_indicator nav_indicators[] = {
 };
 
 static const struct key_indicator gaming_indicators[] = {
-    {.pixel = 13, .color = C_SKY}, /* E (C3R2) */
-    {.pixel = 19, .color = C_SKY}, /* S (C4R3) */
-    {.pixel = 14, .color = C_SKY}, /* D (C3R3) */
-    {.pixel = 9, .color = C_SKY},  /* F (C2R3) */
+    {.pixel = 13, .color = C_SKY_DIM}, /* E (C3R2) */
+    {.pixel = 19, .color = C_SKY_DIM}, /* S (C4R3) */
+    {.pixel = 14, .color = C_SKY_DIM}, /* D (C3R3) */
+    {.pixel = 9, .color = C_SKY_DIM},  /* F (C2R3) */
 };
 
 /* Function: F1-F12 in groups of four from the left, F13-F24 on the letter rows
