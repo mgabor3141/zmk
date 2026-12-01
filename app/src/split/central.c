@@ -15,9 +15,12 @@
 #include <zephyr/logging/log.h>
 
 #include <zmk/event_manager.h>
+#include <zmk/events/activity_state_changed.h>
 #include <zmk/events/battery_state_changed.h>
+#include <zmk/events/layer_state_changed.h>
 #include <zmk/events/position_state_changed.h>
 #include <zmk/events/sensor_event.h>
+#include <zmk/keymap.h>
 
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
@@ -149,6 +152,70 @@ int zmk_split_central_update_hid_indicator(zmk_hid_indicators_t indicators) {
 }
 
 #endif // IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_HID_INDICATORS)
+
+#if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
+
+int zmk_split_central_update_layer_state(uint32_t layer_state) {
+    if (!active_transport || !active_transport->api ||
+        !active_transport->api->get_available_source_ids || !active_transport->api->send_command) {
+        return -ENODEV;
+    }
+
+    uint8_t source_ids[ZMK_SPLIT_CENTRAL_PERIPHERAL_COUNT];
+
+    int ret = active_transport->api->get_available_source_ids(source_ids);
+
+    if (ret < 0) {
+        return ret;
+    }
+
+    struct zmk_split_transport_central_command command =
+        (struct zmk_split_transport_central_command){
+            .type = ZMK_SPLIT_TRANSPORT_CENTRAL_CMD_TYPE_SET_LAYER_STATE,
+            .data =
+                {
+                    .set_layer_state =
+                        {
+                            .layer_state = layer_state,
+                        },
+                },
+        };
+
+    for (size_t i = 0; i < ret; i++) {
+        ret = active_transport->api->send_command(source_ids[i], command);
+        if (ret < 0) {
+            return ret;
+        }
+    }
+
+    return 0;
+}
+
+void zmk_split_central_sync_layer_state(void) {
+    int ret = zmk_split_central_update_layer_state(zmk_keymap_layer_state());
+    if (ret < 0 && ret != -ENODEV) {
+        LOG_DBG("Failed to sync the layer state to peripherals (%d)", ret);
+    }
+}
+
+/* On any layer change, and on waking up (a peripheral that slept has stale
+ * state), push the whole picture; one command, no per-layer bookkeeping. */
+static int split_layer_state_listener(const zmk_event_t *eh) {
+    const struct zmk_activity_state_changed *activity = as_zmk_activity_state_changed(eh);
+
+    if (as_zmk_layer_state_changed(eh) ||
+        (activity && activity->state == ZMK_ACTIVITY_ACTIVE)) {
+        zmk_split_central_sync_layer_state();
+    }
+
+    return ZMK_EV_EVENT_BUBBLE;
+}
+
+ZMK_LISTENER(split_layer_state, split_layer_state_listener);
+ZMK_SUBSCRIPTION(split_layer_state, zmk_layer_state_changed);
+ZMK_SUBSCRIPTION(split_layer_state, zmk_activity_state_changed);
+
+#endif // IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
 
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING)
 

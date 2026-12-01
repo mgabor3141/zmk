@@ -21,6 +21,9 @@
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_HID_INDICATORS)
 #include <zmk/events/hid_indicators_changed.h>
 #endif
+#if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
+#include <zmk/events/split_layer_state_changed.h>
+#endif
 
 #include <zephyr/init.h>
 #include <zephyr/logging/log.h>
@@ -64,6 +67,12 @@ int zmk_split_transport_peripheral_command_handler(
     case ZMK_SPLIT_TRANSPORT_CENTRAL_CMD_TYPE_SET_HID_INDICATORS: {
         return raise_zmk_hid_indicators_changed((struct zmk_hid_indicators_changed){
             .indicators = cmd.data.set_hid_indicators.indicators});
+    }
+#endif
+#if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
+    case ZMK_SPLIT_TRANSPORT_CENTRAL_CMD_TYPE_SET_LAYER_STATE: {
+        return raise_zmk_split_layer_state_changed((struct zmk_split_layer_state_changed){
+            .layer_state = cmd.data.set_layer_state.layer_state});
     }
 #endif
     default:
