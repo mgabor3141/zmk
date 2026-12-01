@@ -9,10 +9,11 @@
  * (shown while the configured layer is held, e.g. Magic) and the strip power
  * policy.
  *
- * Two rules keep this simple:
+ * Rules kept here:
  *  - only this file turns the strip on/off and decides whether it is lit;
- *  - the frame is rendered on demand (events), and a timer runs only while an
- *    animated effect is active, never for static hints or the held picture.
+ *  - frames render on events (and on a 1 s timer for the hint gate), never on a
+ *    free-running animation unless an animated effect is active;
+ *  - hints on momentary layers are late, so quick work stays dark.
  */
 
 #include <zephyr/device.h>
@@ -38,10 +39,15 @@
 #include <zmk/events/caps_word_state_changed.h>
 #include <zmk/events/endpoint_changed.h>
 #include <zmk/events/layer_state_changed.h>
+#include <zmk/events/position_state_changed.h>
+#include <zmk/events/usb_conn_state_changed.h>
+
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
 #include <zmk/events/split_layer_state_changed.h>
+#if !IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
+#include <zmk/split/central.h>
 #endif
-#include <zmk/events/usb_conn_state_changed.h>
+#endif
 
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING)
 #include <zmk/split/central.h>
@@ -73,6 +79,10 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define ANIM_INTERVAL_MS 50
 
+/* How long a momentary layer has to be held with no key pressed before its
+ * hints come up. */
+#define HINT_DELAY_MS 1000
+
 static const struct device *const led_strip = DEVICE_DT_GET(STRIP_CHOSEN);
 
 #if IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_EXT_POWER)
@@ -81,12 +91,9 @@ static const struct device *const ext_power = DEVICE_DT_GET(DT_INST(0, zmk_ext_p
 
 /* The layer/caps-word/endpoint events only exist in the central image (see the
  * guard around keymap.c in app/CMakeLists.txt); hints and the status picture
- * need keymap layer state, so they live there too. */
+ * need keymap layer state, so they live there too. A peripheral gets the layer
+ * state over the split link instead (CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE). */
 #define LAYER_FEATURES (!IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL))
-
-/* A peripheral has no keymap: it gets the layer state from the central over the
- * split link (CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE), which is what lets the
- * right half show hints too. */
 #define LAYER_STATE_AVAILABLE (LAYER_FEATURES || IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE))
 
 static bool output_on;      /* strip is powered and being driven */
@@ -96,14 +103,150 @@ static bool render_pending; /* a render work item is queued */
 static bool caps_word_on;
 #endif
 
-#if LAYER_FEATURES
-static bool layer_active(uint8_t layer) { return zmk_keymap_layer_active(layer); }
-#elif IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
+#if !LAYER_FEATURES && IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
 static uint32_t split_layer_state;
-static bool layer_active(uint8_t layer) { return (split_layer_state & BIT(layer)) != 0; }
-#else
-static bool layer_active(uint8_t layer) { ARG_UNUSED(layer); return false; }
 #endif
+
+static bool layer_active(uint8_t layer) {
+#if LAYER_FEATURES
+    return zmk_keymap_layer_active(layer);
+#elif IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
+    return (split_layer_state & BIT(layer)) != 0;
+#else
+    ARG_UNUSED(layer);
+    return false;
+#endif
+}
+
+/* ---- hint gate ----
+ * A momentary hint layer is dark until it has been held for HINT_DELAY_MS with
+ * no key pressed; then the hints cut in hard and stay until the layer is
+ * released, so navigating fast never flashes in peripheral vision. Layers that
+ * are their own only indication (Gaming, a toggle) are shown at once.
+ */
+static bool gate; /* hints and the status picture may be drawn right now */
+
+#if LAYER_FEATURES
+
+enum hint_mode {
+    HINT_MODE_LATE, /* wait for idle, then stay until release */
+    HINT_MODE_NOW,  /* show while active */
+};
+
+struct hint_layer {
+    uint8_t layer;
+    enum hint_mode mode;
+};
+
+static const struct hint_layer hint_layers[] = {
+    {.layer = 1, .mode = HINT_MODE_LATE}, /* Nav */
+    {.layer = 3, .mode = HINT_MODE_LATE}, /* Function */
+    {.layer = 4, .mode = HINT_MODE_NOW},  /* Gaming */
+};
+
+static bool status_layer_held(void) {
+    if (STATUS_LAYER < 0 || STATUS_LAYER >= 32) {
+        return false;
+    }
+    return layer_active((uint8_t)STATUS_LAYER);
+}
+
+static struct k_work_delayable gate_work;
+static bool gate_work_pending;
+
+static void request_render(void);
+
+static void sync_split_state(void) {
+#if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
+    zmk_split_central_update_layer_state(zmk_keymap_layer_state(), gate);
+#endif
+}
+
+static bool any_late_hint_layer(void) {
+    if (status_layer_held()) {
+        return true;
+    }
+    for (int i = 0; i < ARRAY_SIZE(hint_layers); i++) {
+        if (hint_layers[i].mode == HINT_MODE_LATE && layer_active(hint_layers[i].layer)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool any_immediate_hint_layer(void) {
+    for (int i = 0; i < ARRAY_SIZE(hint_layers); i++) {
+        if (hint_layers[i].mode == HINT_MODE_NOW && layer_active(hint_layers[i].layer)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void gate_cancel(void) {
+    k_work_cancel_delayable(&gate_work);
+    gate_work_pending = false;
+}
+
+static void gate_schedule(void) {
+    if (!gate_work_pending) {
+        gate_work_pending = true;
+        k_work_reschedule(&gate_work, K_MSEC(HINT_DELAY_MS));
+    }
+}
+
+static void gate_open(void) {
+    gate = true;
+    sync_split_state();
+    request_render();
+}
+
+static void gate_close(void) {
+    gate_cancel();
+    if (gate) {
+        gate = false;
+        sync_split_state();
+        request_render();
+    }
+}
+
+static void gate_cb(struct k_work *work) {
+    gate_work_pending = false;
+    if (any_late_hint_layer() || any_immediate_hint_layer()) {
+        gate_open();
+    }
+}
+
+static K_WORK_DELAYABLE_DEFINE(gate_work, gate_cb);
+
+/* key_event: true when a key was pressed or released, false on layer changes. */
+static void gate_evaluate(bool key_event) {
+    if (any_immediate_hint_layer()) {
+        gate_cancel();
+        if (!gate) {
+            gate_open();
+        }
+        return;
+    }
+
+    if (!any_late_hint_layer()) {
+        gate_close();
+        return;
+    }
+
+    if (gate) {
+        return; /* already showing: stays until the layer is released */
+    }
+
+    if (key_event) {
+        gate_cancel();
+    }
+    gate_schedule();
+}
+
+#endif /* LAYER_FEATURES */
+
+static void request_render(void);
 
 static void render_now(void);
 
@@ -145,6 +288,21 @@ struct layer_indicator_set {
 #define BRT CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX
 #define DIM (CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 4)
 
+/* HINT_RGB takes a web colour and scales it to DIM, so every hint follows the
+ * brightness setting. */
+#define HINT_RGB(R, G, B)                                                                          \
+    {.r = (DIM * (R)) / 0xff, .g = (DIM * (G)) / 0xff, .b = (DIM * (B)) / 0xff}
+
+#define C_SKY HINT_RGB(0x22, 0xD3, 0xEE)    /* cyan */
+#define C_AMBER HINT_RGB(0xFB, 0xBF, 0x24)  /* amber */
+#define C_VIOLET HINT_RGB(0xC0, 0x84, 0xFC) /* violet */
+#define C_TEAL HINT_RGB(0x14, 0xB8, 0xA6)   /* operator teal */
+#define C_SLATE HINT_RGB(0x64, 0x74, 0x8B)  /* Tab */
+#define C_INDIGO HINT_RGB(0x63, 0x66, 0xF1) /* Enter */
+#define C_GREEN HINT_RGB(0x34, 0xD3, 0x99)  /* F13-F16 */
+#define C_ORANGE HINT_RGB(0xFB, 0x92, 0x3C) /* F17-F20 */
+#define C_BLUE HINT_RGB(0x60, 0xA5, 0xFA)   /* F21-F24 */
+
 #if LAYER_FEATURES
 static const struct key_indicator caps_word_indicators[] = {
     {.pixel = 2, .color = {.r = BRT, .g = 0, .b = 0}}, /* LH T3 red */
@@ -159,47 +317,45 @@ static const struct key_indicator caps_word_indicators[] = {
  *   29 25 20 15 10  6                 6 10 15 20 25 29
  *         21 16 11   0 1 2                  11 16 21   2 1 0
  *
- * The numbering runs from the outside in on both halves, but each half has its
- * own tables because the same layer puts different keys on each one.
+ * The numbering runs from the outside in on both halves; each half has its own
+ * tables because a layer puts different keys on each side.
  */
 
 #if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
 
-/* Nav: the keypad block; the arrows are on the left half. */
+/* Nav: digits and every 0 amber, operators teal, decimal its own, Tab and
+ * Enter keep their own hue. */
 static const struct key_indicator nav_indicators[] = {
-    {.pixel = 8, .color = {.r = DIM, .g = DIM / 2, .b = 0}},  /* KP_N7      (C2R2) */
-    {.pixel = 13, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_N8      (C3R2) */
-    {.pixel = 18, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_N9      (C4R2) */
-    {.pixel = 23, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_MINUS   (C5R2) */
-    {.pixel = 9, .color = {.r = DIM, .g = DIM / 2, .b = 0}},  /* KP_N4      (C2R3) */
-    {.pixel = 14, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_N5      (C3R3) */
-    {.pixel = 19, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_N6      (C4R3) */
-    {.pixel = 24, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_PLUS    (C5R3) */
-    {.pixel = 10, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_N1      (C2R4) */
-    {.pixel = 15, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_N2      (C3R4) */
-    {.pixel = 20, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_N3      (C4R4) */
-    {.pixel = 25, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_ENTER   (C5R4) */
-    {.pixel = 11, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_N0 */
-    {.pixel = 16, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_N0 */
-    {.pixel = 21, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* KP_DOT */
+    {.pixel = 4, .color = C_TEAL},   /* KP_MULTIPLY (C1R2) */
+    {.pixel = 8, .color = C_AMBER},  /* KP_N7 (C2R2) */
+    {.pixel = 13, .color = C_AMBER}, /* KP_N8 (C3R2) */
+    {.pixel = 18, .color = C_AMBER}, /* KP_N9 (C4R2) */
+    {.pixel = 23, .color = C_TEAL},  /* KP_MINUS (C5R2) */
+    {.pixel = 5, .color = C_TEAL},   /* KP_DIVIDE (C1R3) */
+    {.pixel = 9, .color = C_AMBER},  /* KP_N4 (C2R3) */
+    {.pixel = 14, .color = C_AMBER}, /* KP_N5 (C3R3) */
+    {.pixel = 19, .color = C_AMBER}, /* KP_N6 (C4R3) */
+    {.pixel = 24, .color = C_TEAL},  /* KP_PLUS (C5R3) */
+    {.pixel = 6, .color = C_SLATE},  /* TAB (C1R4) */
+    {.pixel = 10, .color = C_AMBER}, /* KP_N1 (C2R4) */
+    {.pixel = 15, .color = C_AMBER}, /* KP_N2 (C3R4) */
+    {.pixel = 20, .color = C_AMBER}, /* KP_N3 (C4R4) */
+    {.pixel = 25, .color = C_INDIGO},/* KP_ENTER (C5R4) */
+    {.pixel = 11, .color = C_AMBER}, /* KP_N0 */
+    {.pixel = 16, .color = C_AMBER}, /* KP_00 */
+    {.pixel = 21, .color = C_SKY},   /* KP_DOT */
 };
 
-#define FUNC_ROW1_COLOR {.r = (DIM * 31) / 100, .g = (DIM * 76) / 100, .b = DIM}
-#define FUNC_ROW2_COLOR {.r = (DIM * 51) / 100, .g = (DIM * 78) / 100, .b = (DIM * 52) / 100}
-
-/* Function: F6-F10 on the first row, F16-F20 on the second. Both rows start at
- * the outer column, the last key of the row being a transparent one. */
+/* Function: F6-F10 on the number row, F11 on O and F12 on P, in groups of four
+ * from F1 on the left half. */
 static const struct key_indicator function_indicators[] = {
-    {.pixel = 3, .color = FUNC_ROW1_COLOR},  /* F6  (C1R1) */
-    {.pixel = 7, .color = FUNC_ROW1_COLOR},  /* F7  (C2R1) */
-    {.pixel = 12, .color = FUNC_ROW1_COLOR}, /* F8  (C3R1) */
-    {.pixel = 17, .color = FUNC_ROW1_COLOR}, /* F9  (C4R1) */
-    {.pixel = 22, .color = FUNC_ROW1_COLOR}, /* F10 (C5R1) */
-    {.pixel = 4, .color = FUNC_ROW2_COLOR},  /* F16 (C1R2) */
-    {.pixel = 8, .color = FUNC_ROW2_COLOR},  /* F17 (C2R2) */
-    {.pixel = 13, .color = FUNC_ROW2_COLOR}, /* F18 (C3R2) */
-    {.pixel = 18, .color = FUNC_ROW2_COLOR}, /* F19 (C4R2) */
-    {.pixel = 23, .color = FUNC_ROW2_COLOR}, /* F20 (C5R2) */
+    {.pixel = 3, .color = C_AMBER},  /* F6  (C1R1) */
+    {.pixel = 7, .color = C_AMBER},  /* F7  (C2R1) */
+    {.pixel = 12, .color = C_AMBER}, /* F8  (C3R1) */
+    {.pixel = 17, .color = C_VIOLET},/* F9  (C4R1) */
+    {.pixel = 22, .color = C_VIOLET},/* F10 (C5R1) */
+    {.pixel = 18, .color = C_VIOLET},/* F11 (C4R2, O) */
+    {.pixel = 23, .color = C_VIOLET},/* F12 (C5R2, P) */
 };
 
 static const struct layer_indicator_set layer_indicator_sets[] = {
@@ -209,49 +365,48 @@ static const struct layer_indicator_set layer_indicator_sets[] = {
 
 #else /* left half */
 
+/* Nav: arrows amber, Home/End violet, the two hold keys that give PgUp and
+ * PgDn teal. */
 static const struct key_indicator nav_indicators[] = {
-    {.pixel = 13, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* UP    (C3R2) */
-    {.pixel = 24, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* HOME  (C5R3) */
-    {.pixel = 19, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* LEFT  (C4R3) */
-    {.pixel = 14, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* DOWN  (C3R3) */
-    {.pixel = 9, .color = {.r = DIM, .g = DIM / 2, .b = 0}},  /* RIGHT (C2R3) */
-    {.pixel = 5, .color = {.r = DIM, .g = DIM / 2, .b = 0}},  /* END   (C1R3) */
+    {.pixel = 13, .color = C_AMBER}, /* ↑ UP (C3R2) */
+    {.pixel = 18, .color = C_AMBER}, /* Ctrl+← (C4R2) */
+    {.pixel = 8, .color = C_AMBER},  /* Ctrl+→ (C2R2) */
+    {.pixel = 19, .color = C_AMBER}, /* ← LEFT (C4R3) */
+    {.pixel = 14, .color = C_AMBER}, /* ↓ DOWN (C3R3) */
+    {.pixel = 9, .color = C_AMBER},  /* → RIGHT (C2R3) */
+    {.pixel = 24, .color = C_VIOLET},/* Home (C5R3) */
+    {.pixel = 5, .color = C_VIOLET}, /* End (C1R3) */
+    {.pixel = 4, .color = C_TEAL},   /* PgUp (C1R2, hold) */
+    {.pixel = 6, .color = C_TEAL},   /* PgDn (C1R4, hold) */
 };
 
 static const struct key_indicator gaming_indicators[] = {
-    {.pixel = 13, .color = {.r = 0, .g = DIM, .b = DIM}}, /* E (C3R2) */
-    {.pixel = 19, .color = {.r = 0, .g = DIM, .b = DIM}}, /* S (C4R3) */
-    {.pixel = 14, .color = {.r = 0, .g = DIM, .b = DIM}}, /* D (C3R3) */
-    {.pixel = 9, .color = {.r = 0, .g = DIM, .b = DIM}},  /* F (C2R3) */
+    {.pixel = 13, .color = C_SKY}, /* E (C3R2) */
+    {.pixel = 19, .color = C_SKY}, /* S (C4R3) */
+    {.pixel = 14, .color = C_SKY}, /* D (C3R3) */
+    {.pixel = 9, .color = C_SKY},  /* F (C2R3) */
 };
 
-/* Function layer: one hue per row of F-keys. Colours are fractions of DIM so
- * they track BRT_MAX. */
-#define FUNC_ROW1_COLOR                                                                            \
-    {.r = (DIM * 31) / 100, .g = (DIM * 76) / 100, .b = DIM} /* sky blue  #4FC3F7 */
-#define FUNC_ROW2_COLOR                                                                            \
-    {.r = (DIM * 51) / 100, .g = (DIM * 78) / 100, .b = (DIM * 52) / 100} /* sage green #81C784 */
-#define FUNC_ROW3_COLOR                                                                            \
-    {.r = (DIM * 73) / 100, .g = (DIM * 41) / 100, .b = (DIM * 78) / 100} /* orchid    #BA68C8 */
-
+/* Function: F1-F12 in groups of four from the left, F13-F24 on the letter rows
+ * in three rows of four. */
 static const struct key_indicator function_indicators[] = {
-    /* F1-F5: top row, C5R1..C1R1 */
-    {.pixel = 22, .color = FUNC_ROW1_COLOR},
-    {.pixel = 17, .color = FUNC_ROW1_COLOR},
-    {.pixel = 12, .color = FUNC_ROW1_COLOR},
-    {.pixel = 7, .color = FUNC_ROW1_COLOR},
-    {.pixel = 3, .color = FUNC_ROW1_COLOR},
-    /* F11-F15: second row, C5R2..C1R2 */
-    {.pixel = 23, .color = FUNC_ROW2_COLOR},
-    {.pixel = 18, .color = FUNC_ROW2_COLOR},
-    {.pixel = 13, .color = FUNC_ROW2_COLOR},
-    {.pixel = 8, .color = FUNC_ROW2_COLOR},
-    {.pixel = 4, .color = FUNC_ROW2_COLOR},
-    /* F21-F24: third row, C5R3..C2R3 */
-    {.pixel = 24, .color = FUNC_ROW3_COLOR},
-    {.pixel = 19, .color = FUNC_ROW3_COLOR},
-    {.pixel = 14, .color = FUNC_ROW3_COLOR},
-    {.pixel = 9, .color = FUNC_ROW3_COLOR},
+    {.pixel = 22, .color = C_SKY},    /* F1  (C5R1) */
+    {.pixel = 17, .color = C_SKY},    /* F2  (C4R1) */
+    {.pixel = 12, .color = C_SKY},    /* F3  (C3R1) */
+    {.pixel = 7, .color = C_SKY},     /* F4  (C2R1) */
+    {.pixel = 3, .color = C_AMBER},   /* F5  (C1R1) */
+    {.pixel = 23, .color = C_GREEN},  /* F13 (C5R2) */
+    {.pixel = 18, .color = C_GREEN},  /* F14 (C4R2) */
+    {.pixel = 13, .color = C_GREEN},  /* F15 (C3R2) */
+    {.pixel = 8, .color = C_GREEN},   /* F16 (C2R2) */
+    {.pixel = 24, .color = C_ORANGE}, /* F17 (C5R3) */
+    {.pixel = 19, .color = C_ORANGE}, /* F18 (C4R3) */
+    {.pixel = 14, .color = C_ORANGE}, /* F19 (C3R3) */
+    {.pixel = 9, .color = C_ORANGE},  /* F20 (C2R3) */
+    {.pixel = 25, .color = C_BLUE},   /* F21 (C5R4) */
+    {.pixel = 20, .color = C_BLUE},   /* F22 (C4R4) */
+    {.pixel = 15, .color = C_BLUE},   /* F23 (C3R4) */
+    {.pixel = 10, .color = C_BLUE},   /* F24 (C2R4) */
 };
 
 static const struct layer_indicator_set layer_indicator_sets[] = {
@@ -268,6 +423,9 @@ static bool hints_wanted(void) {
         return true;
     }
 #endif
+    if (!gate) {
+        return false;
+    }
     for (int s = 0; s < ARRAY_SIZE(layer_indicator_sets); s++) {
         if (layer_active(layer_indicator_sets[s].layer)) {
             return true;
@@ -284,6 +442,9 @@ static void compose_hints(struct led_rgb *frame) {
         }
     }
 #endif
+    if (!gate) {
+        return;
+    }
     for (int s = 0; s < ARRAY_SIZE(layer_indicator_sets); s++) {
         if (!layer_active(layer_indicator_sets[s].layer)) {
             continue;
@@ -429,13 +590,7 @@ static size_t build_status(struct led_rgb *frame) {
     return STRIP_NUM_PIXELS;
 }
 
-static bool status_held(void) {
-    int layer = STATUS_LAYER;
-    if (layer < 0 || layer >= 32) {
-        return false;
-    }
-    return zmk_keymap_layer_active((uint8_t)layer);
-}
+static bool status_wanted(void) { return gate && status_layer_held(); }
 
 #else /* !HAS_INDICATORS */
 
@@ -443,7 +598,7 @@ static size_t build_status(struct led_rgb *frame) {
     ARG_UNUSED(frame);
     return 0;
 }
-static bool status_held(void) { return false; }
+static bool status_wanted(void) { return false; }
 
 #endif /* HAS_INDICATORS */
 
@@ -471,7 +626,7 @@ static bool lighting_allowed(void) {
 }
 
 static bool lighting_wanted(void) {
-    return zmk_rgb_underglow_is_on() || hints_wanted() || status_held();
+    return zmk_rgb_underglow_is_on() || hints_wanted() || status_wanted();
 }
 
 static bool lit(void) { return lighting_allowed() && lighting_wanted(); }
@@ -529,7 +684,7 @@ static void render_now(void) {
 
     compose_hints(frame);
 
-    if (status_held()) {
+    if (status_wanted()) {
         build_status(frame);
     }
 
@@ -547,11 +702,32 @@ void zmk_rgb_lighting_update(void) { request_render(); }
 /* ---- events ---- */
 
 static int lighting_event_listener(const zmk_event_t *eh) {
-    ARG_UNUSED(eh);
 #if LAYER_FEATURES
     if (as_zmk_caps_word_state_changed(eh)) {
         caps_word_on = as_zmk_caps_word_state_changed(eh)->state;
     }
+
+    if (as_zmk_layer_state_changed(eh)) {
+        gate_evaluate(false);
+    }
+
+    const struct zmk_activity_state_changed *activity = as_zmk_activity_state_changed(eh);
+    if (activity && activity->state == ZMK_ACTIVITY_ACTIVE) {
+        /* A peripheral that slept has stale state; resend the whole picture. */
+        sync_split_state();
+    }
+#else
+#if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
+    const struct zmk_split_layer_state_changed *split = as_zmk_split_layer_state_changed(eh);
+    if (split) {
+        split_layer_state = split->layer_state;
+        bool was = gate;
+        gate = split->hints_gate;
+        if (was != gate) {
+            request_render();
+        }
+    }
+#endif
 #endif
     request_render();
     return ZMK_EV_EVENT_BUBBLE;
@@ -569,23 +745,26 @@ ZMK_SUBSCRIPTION(rgb_lighting, zmk_battery_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_layer_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_caps_word_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_endpoint_changed);
+#else
+#if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
+ZMK_SUBSCRIPTION(rgb_lighting, zmk_split_layer_state_changed);
+#endif
 #endif
 
-#if !LAYER_FEATURES && IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
+#if LAYER_FEATURES
 
-static int split_layer_state_listener(const zmk_event_t *eh) {
-    const struct zmk_split_layer_state_changed *ev = as_zmk_split_layer_state_changed(eh);
-    if (ev && ev->layer_state != split_layer_state) {
-        split_layer_state = ev->layer_state;
-        request_render();
+/* Key presses only restart the idle wait; the gate opens on its own timer. */
+static int lighting_key_listener(const zmk_event_t *eh) {
+    if (as_zmk_position_state_changed(eh)) {
+        gate_evaluate(true);
     }
     return ZMK_EV_EVENT_BUBBLE;
 }
 
-ZMK_LISTENER(rgb_lighting_split_layer_state, split_layer_state_listener);
-ZMK_SUBSCRIPTION(rgb_lighting_split_layer_state, zmk_split_layer_state_changed);
+ZMK_LISTENER(rgb_lighting_keys, lighting_key_listener);
+ZMK_SUBSCRIPTION(rgb_lighting_keys, zmk_position_state_changed);
 
-#endif
+#endif /* LAYER_FEATURES */
 
 static int zmk_rgb_lighting_init(void) {
     if (!device_is_ready(led_strip)) {

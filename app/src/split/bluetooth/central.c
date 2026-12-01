@@ -33,9 +33,6 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/pointing/input_split.h>
 #include <zmk/hid_indicators_types.h>
 #include <zmk/physical_layouts.h>
-#if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
-#include <zmk/split/central.h>
-#endif
 
 static int start_scanning(void);
 
@@ -1019,11 +1016,6 @@ static void split_central_security_changed(struct bt_conn *conn, bt_security_t l
     }
 
     k_work_submit(&update_peripherals_selected_layouts_work);
-
-#if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
-    // The peripheral just became usable; give it the current layer state.
-    zmk_split_central_sync_layer_state();
-#endif // IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
 }
 
 static struct bt_conn_cb conn_callbacks = {
@@ -1123,10 +1115,15 @@ void split_central_split_run_callback(struct k_work *work) {
                 break;
             }
 
+            struct zmk_split_layer_state_payload payload = {
+                .layer_state = payload_wrapper.cmd.data.set_layer_state.layer_state,
+                .hints_gate = payload_wrapper.cmd.data.set_layer_state.hints_gate,
+            };
+
             int err = bt_gatt_write_without_response(
                 peripherals[payload_wrapper.source].conn,
-                peripherals[payload_wrapper.source].update_layer_state,
-                &payload_wrapper.cmd.data.set_layer_state.layer_state, sizeof(uint32_t), true);
+                peripherals[payload_wrapper.source].update_layer_state, &payload, sizeof(payload),
+                true);
 
             if (err) {
                 LOG_ERR("Failed to write layer state characteristic (err %d)", err);

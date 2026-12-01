@@ -31,6 +31,11 @@ struct zmk_split_run_behavior_payload {
     char behavior_dev[ZMK_SPLIT_RUN_BEHAVIOR_DEV_LEN];
 } __packed;
 
+struct zmk_split_layer_state_payload {
+    uint32_t layer_state;
+    uint8_t hints_gate;
+} __packed;
+
 struct zmk_split_input_event_payload {
     uint8_t type;
     uint16_t code;
