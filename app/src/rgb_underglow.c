@@ -298,20 +298,19 @@ static int16_t zmk_led_generate_status(void) {
         bool open = zmk_ble_profile_is_open(i);
         if (connected && active_endpoint.transport == ZMK_TRANSPORT_BLE &&
             active_ble_profile_index == i) {
-            status_pixels[ble_pixel] = ind_white;     /* connected + active */
+            status_pixels[ble_pixel] = ind_white; /* connected + active */
         } else if (connected) {
             status_pixels[ble_pixel] = ind_dull_green; /* connected */
         } else if (!open) {
-            status_pixels[ble_pixel] = ind_red;        /* paired but not connected */
+            status_pixels[ble_pixel] = ind_red; /* paired but not connected */
         } else {
-            status_pixels[ble_pixel] = ind_lilac;      /* unused / open */
+            status_pixels[ble_pixel] = ind_lilac; /* unused / open */
         }
     }
 #endif
 
     enum zmk_usb_conn_state usb_state = zmk_usb_get_conn_state();
-    if (usb_state == ZMK_USB_CONN_HID &&
-        active_endpoint.transport == ZMK_TRANSPORT_USB) {
+    if (usb_state == ZMK_USB_CONN_HID && active_endpoint.transport == ZMK_TRANSPORT_USB) {
         status_pixels[DT_PROP(UNDERGLOW_INDICATORS, usb_state)] = ind_white;
     } else if (usb_state == ZMK_USB_CONN_HID) {
         status_pixels[DT_PROP(UNDERGLOW_INDICATORS, usb_state)] = ind_dull_green;
@@ -342,7 +341,7 @@ int zmk_rgb_underglow_status(void) { return 0; }
 
 #endif /* HAS_INDICATORS */
 
-#if IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS) && \
+#if IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS) &&                                       \
     (!IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL))
 
 struct key_indicator {
@@ -361,7 +360,7 @@ struct layer_indicator_set {
 #define DIM (CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 4)
 
 static const struct key_indicator caps_word_indicators[] = {
-    {.pixel = 2, .color = {.r = BRT, .g = 0, .b = 0}},   /* LH T3 red */
+    {.pixel = 2, .color = {.r = BRT, .g = 0, .b = 0}}, /* LH T3 red */
 };
 
 static const struct key_indicator nav_indicators[] = {
@@ -369,21 +368,23 @@ static const struct key_indicator nav_indicators[] = {
     {.pixel = 24, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* HOME  (C5R3) */
     {.pixel = 19, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* LEFT  (C4R3) */
     {.pixel = 14, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* DOWN  (C3R3) */
-    {.pixel =  9, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* RIGHT (C2R3) */
-    {.pixel =  5, .color = {.r = DIM, .g = DIM / 2, .b = 0}}, /* END   (C1R3) */
+    {.pixel = 9, .color = {.r = DIM, .g = DIM / 2, .b = 0}},  /* RIGHT (C2R3) */
+    {.pixel = 5, .color = {.r = DIM, .g = DIM / 2, .b = 0}},  /* END   (C1R3) */
 };
 
 static const struct key_indicator gaming_indicators[] = {
     {.pixel = 13, .color = {.r = 0, .g = DIM, .b = DIM}}, /* E (C3R2) */
     {.pixel = 19, .color = {.r = 0, .g = DIM, .b = DIM}}, /* S (C4R3) */
     {.pixel = 14, .color = {.r = 0, .g = DIM, .b = DIM}}, /* D (C3R3) */
-    {.pixel =  9, .color = {.r = 0, .g = DIM, .b = DIM}}, /* F (C2R3) */
+    {.pixel = 9, .color = {.r = 0, .g = DIM, .b = DIM}},  /* F (C2R3) */
 };
 
 static const struct layer_indicator_set layer_indicator_sets[] = {
-    {.layer = 1, .indicators = nav_indicators,     /* Nav */
+    {.layer = 1,
+     .indicators = nav_indicators, /* Nav */
      .count = ARRAY_SIZE(nav_indicators)},
-    {.layer = 4, .indicators = gaming_indicators,  /* Gaming */
+    {.layer = 4,
+     .indicators = gaming_indicators, /* Gaming */
      .count = ARRAY_SIZE(gaming_indicators)},
 };
 
@@ -430,7 +431,7 @@ static void zmk_rgb_underglow_tick(struct k_work *work) {
     }
 
     /* Per-key layer indicators (LH/central only) */
-#if IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS) && \
+#if IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS) &&                                       \
     (!IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL))
     zmk_rgb_underglow_apply_layer_indicators();
 #endif
@@ -444,12 +445,12 @@ static void zmk_rgb_underglow_tick(struct k_work *work) {
             if (blend >= 256) {
                 pixels[i] = status_pixels[i];
             } else if (blend > 0) {
-                pixels[i].r = ((status_pixels[i].r * blend) >> 8) +
-                              ((pixels[i].r * blend_inv) >> 8);
-                pixels[i].g = ((status_pixels[i].g * blend) >> 8) +
-                              ((pixels[i].g * blend_inv) >> 8);
-                pixels[i].b = ((status_pixels[i].b * blend) >> 8) +
-                              ((pixels[i].b * blend_inv) >> 8);
+                pixels[i].r =
+                    ((status_pixels[i].r * blend) >> 8) + ((pixels[i].r * blend_inv) >> 8);
+                pixels[i].g =
+                    ((status_pixels[i].g * blend) >> 8) + ((pixels[i].g * blend_inv) >> 8);
+                pixels[i].b =
+                    ((status_pixels[i].b * blend) >> 8) + ((pixels[i].b * blend_inv) >> 8);
             }
         }
     }
@@ -465,7 +466,7 @@ K_WORK_DEFINE(underglow_tick_work, zmk_rgb_underglow_tick);
 
 static void zmk_rgb_underglow_tick_handler(struct k_timer *timer) {
     bool indicators_on = false;
-#if IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS) && \
+#if IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS) &&                                       \
     (!IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL))
     indicators_on = layer_indicators_active;
 #endif
@@ -844,7 +845,7 @@ ZMK_SUBSCRIPTION(rgb_underglow, zmk_usb_conn_state_changed);
 
 SYS_INIT(zmk_rgb_underglow_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
 
-#if IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS) && \
+#if IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS) &&                                       \
     (!IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL))
 
 static void rgb_underglow_update_indicators(bool any_active) {
@@ -874,9 +875,11 @@ static void rgb_underglow_update_indicators(bool any_active) {
 }
 
 static bool any_indicator_active(void) {
-    if (caps_word_active) return true;
+    if (caps_word_active)
+        return true;
     for (int s = 0; s < ARRAY_SIZE(layer_indicator_sets); s++) {
-        if (zmk_keymap_layer_active(layer_indicator_sets[s].layer)) return true;
+        if (zmk_keymap_layer_active(layer_indicator_sets[s].layer))
+            return true;
     }
     return false;
 }

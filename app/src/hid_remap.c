@@ -37,40 +37,40 @@ static uint8_t current_os = OS_LINUX;
  * The key field uses HID usage codes. key=0 is unused (no wildcard needed).
  */
 struct key_override {
-    uint8_t match_mods;    /* modifier bits that must be present */
-    uint8_t exclude_mods;  /* if ANY of these are present, skip this override */
-    uint8_t match_key;     /* HID keycode to match */
-    uint8_t out_mods;      /* replacement modifier bits (replaces match_mods) */
-    uint8_t out_key;       /* replacement key (0 = keep original) */
+    uint8_t match_mods;   /* modifier bits that must be present */
+    uint8_t exclude_mods; /* if ANY of these are present, skip this override */
+    uint8_t match_key;    /* HID keycode to match */
+    uint8_t out_mods;     /* replacement modifier bits (replaces match_mods) */
+    uint8_t out_key;      /* replacement key (0 = keep original) */
 };
 
-#define K_LEFT   HID_USAGE_KEY_KEYBOARD_LEFTARROW
-#define K_RIGHT  HID_USAGE_KEY_KEYBOARD_RIGHTARROW
-#define K_TAB    HID_USAGE_KEY_KEYBOARD_TAB
-#define K_BSPC   HID_USAGE_KEY_KEYBOARD_DELETE_BACKSPACE
-#define K_DEL    HID_USAGE_KEY_KEYBOARD_DELETE_FORWARD
-#define K_HOME   HID_USAGE_KEY_KEYBOARD_HOME
-#define K_END    HID_USAGE_KEY_KEYBOARD_END
-#define K_F13    HID_USAGE_KEY_KEYBOARD_F13
-#define K_M      HID_USAGE_KEY_KEYBOARD_M
+#define K_LEFT HID_USAGE_KEY_KEYBOARD_LEFTARROW
+#define K_RIGHT HID_USAGE_KEY_KEYBOARD_RIGHTARROW
+#define K_TAB HID_USAGE_KEY_KEYBOARD_TAB
+#define K_BSPC HID_USAGE_KEY_KEYBOARD_DELETE_BACKSPACE
+#define K_DEL HID_USAGE_KEY_KEYBOARD_DELETE_FORWARD
+#define K_HOME HID_USAGE_KEY_KEYBOARD_HOME
+#define K_END HID_USAGE_KEY_KEYBOARD_END
+#define K_F13 HID_USAGE_KEY_KEYBOARD_F13
+#define K_M HID_USAGE_KEY_KEYBOARD_M
 
 #define HYPER (MOD_LCTL | MOD_LSFT | MOD_LALT | MOD_LGUI)
 
 static const struct key_override mac_overrides[] = {
     /* Word navigation: Cmd+arrow/bspc/del -> Alt+same (skip if Shift or Ctrl present;
      * Ctrl after swap means original LGUI/Super, i.e. WM layer is active) */
-    {MOD_LGUI, MOD_LSFT | MOD_RSFT | MOD_LCTL, K_LEFT,  MOD_LALT, 0},
+    {MOD_LGUI, MOD_LSFT | MOD_RSFT | MOD_LCTL, K_LEFT, MOD_LALT, 0},
     {MOD_LGUI, MOD_LSFT | MOD_RSFT | MOD_LCTL, K_RIGHT, MOD_LALT, 0},
-    {MOD_LGUI, MOD_LSFT | MOD_RSFT | MOD_LCTL, K_BSPC,  MOD_LALT, 0},
-    {MOD_LGUI, MOD_LSFT | MOD_RSFT | MOD_LCTL, K_DEL,   MOD_LALT, 0},
+    {MOD_LGUI, MOD_LSFT | MOD_RSFT | MOD_LCTL, K_BSPC, MOD_LALT, 0},
+    {MOD_LGUI, MOD_LSFT | MOD_RSFT | MOD_LCTL, K_DEL, MOD_LALT, 0},
 
     /* Tab un-swap: Cmd+Tab -> Ctrl+Tab, Ctrl+Tab -> Cmd+Tab */
     {MOD_LGUI, 0, K_TAB, MOD_LCTL, 0},
     {MOD_LCTL, 0, K_TAB, MOD_LGUI, 0},
 
     /* Home/End -> Cmd+Left/Right (beginning/end of line on macOS) */
-    {0, 0xFF, K_HOME, MOD_LGUI, K_LEFT},   /* exclude_mods=0xFF: only bare Home */
-    {0, 0xFF, K_END,  MOD_LGUI, K_RIGHT},  /* exclude_mods=0xFF: only bare End */
+    {0, 0xFF, K_HOME, MOD_LGUI, K_LEFT}, /* exclude_mods=0xFF: only bare Home */
+    {0, 0xFF, K_END, MOD_LGUI, K_RIGHT}, /* exclude_mods=0xFF: only bare End */
 
     /* F13 -> Hyper+M (for Hammerspoon mic mute) */
     {0, 0xFF, K_F13, HYPER, K_M},

@@ -16,6 +16,5 @@ struct zmk_caps_word_state_changed {
 ZMK_EVENT_DECLARE(zmk_caps_word_state_changed);
 
 static inline int raise_caps_word_state_changed(bool state) {
-    return raise_zmk_caps_word_state_changed(
-        (struct zmk_caps_word_state_changed){.state = state});
+    return raise_zmk_caps_word_state_changed((struct zmk_caps_word_state_changed){.state = state});
 }
