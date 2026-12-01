@@ -30,6 +30,7 @@
 #include <zmk/event_manager.h>
 #include <zmk/hid_indicators.h>
 #include <zmk/keymap.h>
+#include <zmk/mic_mute.h>
 #include <zmk/rgb_lighting.h>
 #include <zmk/usb.h>
 #include <zmk/workqueue.h>
@@ -40,6 +41,7 @@
 #include <zmk/events/endpoint_changed.h>
 #include <zmk/events/hid_indicators_changed.h>
 #include <zmk/events/layer_state_changed.h>
+#include <zmk/events/mic_mute_state_changed.h>
 #include <zmk/events/position_state_changed.h>
 #include <zmk/events/usb_conn_state_changed.h>
 
@@ -162,7 +164,17 @@ static enum hint_mode hint_mode_for(uint8_t layer) {
  * arrives through the split link (CONFIG_ZMK_SPLIT_PERIPHERAL_HID_INDICATORS). */
 static zmk_hid_indicators_t hid_leds;
 
+/* Microphone mute latch: owned by the keyboard (see behavior_mic_mute.c), and
+ * mirrored to the right half with the layer state. */
+static bool mic_muted;
+
 #if LAYER_FEATURES
+
+/* Set when a key is pressed while a late hint layer is already held, which
+ * means the layer is being used rather than merely held idle. The press that
+ * activates the layer itself happens before it becomes active, so it does not
+ * count. Cleared when the layer is released. */
+static bool key_used;
 
 static bool status_layer_held(void) {
     if (STATUS_LAYER < 0 || STATUS_LAYER >= 32) {
@@ -178,7 +190,7 @@ static void request_render(void);
 
 static void sync_split_state(void) {
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
-    zmk_split_central_update_layer_state(zmk_keymap_layer_state(), gate);
+    zmk_split_central_update_layer_state(zmk_keymap_layer_state(), gate, mic_muted);
 #endif
 }
 
@@ -223,17 +235,19 @@ static void gate_close(void) {
 
 static void gate_cb(struct k_work *work) {
     gate_work_pending = false;
-    if (any_late_hint_layer()) {
+    if (any_late_hint_layer() && !key_used) {
         gate_open();
     }
 }
 
 static K_WORK_DELAYABLE_DEFINE(gate_work, gate_cb);
 
-/* A key event only restarts the idle wait; the gate opens on idleness alone.
- * key_event: false on a layer change, true on a key press or release. */
-static void gate_evaluate(bool key_event) {
+/* key_pressed: true on a key press, false on a release or a layer change.
+ * Pressing a key on the layer before the wait is over means the hand is busy:
+ * the hints then stay dark for the rest of this hold of the layer. */
+static void gate_evaluate(bool key_pressed) {
     if (!any_late_hint_layer()) {
+        key_used = false;
         gate_close();
         return;
     }
@@ -242,9 +256,17 @@ static void gate_evaluate(bool key_event) {
         return; /* already showing: stays until the layer is released */
     }
 
-    if (key_event) {
+    if (key_pressed) {
+        key_used = true;
         gate_cancel();
+        return;
     }
+
+    if (key_used) {
+        gate_cancel();
+        return;
+    }
+
     gate_schedule();
 }
 
@@ -299,6 +321,22 @@ static bool state_wanted(void) {
 #else
     return false;
 #endif
+}
+
+/* Dim red across both top rows while the microphone is muted. Drawn under the
+ * state lights and the hints, so a momentary layer overrides it.
+ * LH row 1: 26 22 17 12 7 3, RH row 1: 3 7 12 17 22 26 - the same numbers. */
+static const uint8_t bar_pixels[] = {3, 7, 12, 17, 22, 26};
+#define BAR_COLOR                                                                                  \
+    {.r = (CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 4), .g = 0, .b = 0}
+
+static void compose_bar(struct led_rgb *frame) {
+    if (!mic_muted) {
+        return;
+    }
+    for (int i = 0; i < ARRAY_SIZE(bar_pixels); i++) {
+        frame[bar_pixels[i]] = (struct led_rgb)BAR_COLOR;
+    }
 }
 
 static void compose_state(struct led_rgb *frame) {
@@ -665,7 +703,8 @@ static bool lighting_allowed(void) {
 }
 
 static bool lighting_wanted(void) {
-    return zmk_rgb_underglow_is_on() || hints_wanted() || state_wanted() || status_wanted();
+    return zmk_rgb_underglow_is_on() || hints_wanted() || state_wanted() || status_wanted() ||
+           mic_muted;
 }
 
 static bool lit(void) { return lighting_allowed() && lighting_wanted(); }
@@ -722,6 +761,7 @@ static void render_now(void) {
     }
 
     compose_state(frame);
+    compose_bar(frame);
     compose_hints(frame);
 
     if (status_wanted()) {
@@ -742,6 +782,13 @@ void zmk_rgb_lighting_update(void) { request_render(); }
 /* ---- events ---- */
 
 static int lighting_event_listener(const zmk_event_t *eh) {
+#if LAYER_FEATURES
+    if (as_zmk_mic_mute_state_changed(eh)) {
+        mic_muted = as_zmk_mic_mute_state_changed(eh)->muted;
+        sync_split_state();
+    }
+#endif
+
     const struct zmk_hid_indicators_changed *leds = as_zmk_hid_indicators_changed(eh);
     if (leds) {
         hid_leds = leds->indicators;
@@ -766,6 +813,7 @@ static int lighting_event_listener(const zmk_event_t *eh) {
     const struct zmk_split_layer_state_changed *split = as_zmk_split_layer_state_changed(eh);
     if (split) {
         split_layer_state = split->layer_state;
+        mic_muted = split->mic_muted;
         bool was = gate;
         gate = split->hints_gate;
         if (was != gate) {
@@ -788,6 +836,7 @@ ZMK_SUBSCRIPTION(rgb_lighting, zmk_usb_conn_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_battery_state_changed);
 #endif
 #if LAYER_FEATURES
+ZMK_SUBSCRIPTION(rgb_lighting, zmk_mic_mute_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_layer_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_caps_word_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_endpoint_changed);

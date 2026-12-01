@@ -92,6 +92,7 @@ struct zmk_split_transport_central_command {
         struct {
             uint32_t layer_state;
             uint8_t hints_gate;
+            uint8_t mic_muted;
         } set_layer_state;
     } data;
 } __packed;

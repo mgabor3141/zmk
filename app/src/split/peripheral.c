@@ -73,7 +73,8 @@ int zmk_split_transport_peripheral_command_handler(
     case ZMK_SPLIT_TRANSPORT_CENTRAL_CMD_TYPE_SET_LAYER_STATE: {
         return raise_zmk_split_layer_state_changed((struct zmk_split_layer_state_changed){
             .layer_state = cmd.data.set_layer_state.layer_state,
-            .hints_gate = cmd.data.set_layer_state.hints_gate});
+            .hints_gate = cmd.data.set_layer_state.hints_gate,
+            .mic_muted = cmd.data.set_layer_state.mic_muted});
     }
 #endif
     default:

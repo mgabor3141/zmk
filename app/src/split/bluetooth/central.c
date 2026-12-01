@@ -1118,6 +1118,7 @@ void split_central_split_run_callback(struct k_work *work) {
             struct zmk_split_layer_state_payload payload = {
                 .layer_state = payload_wrapper.cmd.data.set_layer_state.layer_state,
                 .hints_gate = payload_wrapper.cmd.data.set_layer_state.hints_gate,
+                .mic_muted = payload_wrapper.cmd.data.set_layer_state.mic_muted,
             };
 
             int err = bt_gatt_write_without_response(

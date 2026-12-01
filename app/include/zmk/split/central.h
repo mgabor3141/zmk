@@ -43,7 +43,7 @@ int zmk_split_central_update_hid_indicator(zmk_hid_indicators_t indicators);
 
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
 
-int zmk_split_central_update_layer_state(uint32_t layer_state, bool hints_gate);
+int zmk_split_central_update_layer_state(uint32_t layer_state, bool hints_gate, bool mic_muted);
 
 #endif // IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
 

@@ -34,6 +34,7 @@ struct zmk_split_run_behavior_payload {
 struct zmk_split_layer_state_payload {
     uint32_t layer_state;
     uint8_t hints_gate;
+    uint8_t mic_muted;
 } __packed;
 
 struct zmk_split_input_event_payload {
