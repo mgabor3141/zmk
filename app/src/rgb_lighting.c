@@ -38,6 +38,7 @@
 #include <zmk/events/battery_state_changed.h>
 #include <zmk/events/caps_word_state_changed.h>
 #include <zmk/events/endpoint_changed.h>
+#include <zmk/events/hid_indicators_changed.h>
 #include <zmk/events/layer_state_changed.h>
 #include <zmk/events/position_state_changed.h>
 #include <zmk/events/usb_conn_state_changed.h>
@@ -51,6 +52,10 @@
 
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING)
 #include <zmk/split/central.h>
+#endif
+
+#if !IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
+#include <zmk/hid_indicators.h>
 #endif
 
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
@@ -72,7 +77,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #define STATUS_LAYER 0xFF
 #endif
 
-/* HID lock bits, as used by the upstream status code. */
+/* HID indicator bits, as used by the upstream status code. */
 #define ZMK_LED_NUMLOCK_BIT BIT(0)
 #define ZMK_LED_CAPSLOCK_BIT BIT(1)
 #define ZMK_LED_SCROLLLOCK_BIT BIT(2)
@@ -122,15 +127,14 @@ static bool layer_active(uint8_t layer) {
  * A momentary hint layer is dark until it has been held for HINT_DELAY_MS with
  * no key pressed; then the hints cut in hard and stay until the layer is
  * released, so navigating fast never flashes in peripheral vision. Layers that
- * are their own only indication (Gaming, a toggle) are shown at once.
+ * are their own only indication (Gaming, a toggle, Mouse) are drawn at once and
+ * never touch the gate.
  */
-static bool gate; /* hints and the status picture may be drawn right now */
-
-#if LAYER_FEATURES
+static bool gate; /* late hints and the status picture may be drawn right now */
 
 enum hint_mode {
     HINT_MODE_LATE, /* wait for idle, then stay until release */
-    HINT_MODE_NOW,  /* show while active */
+    HINT_MODE_NOW,  /* show whenever the layer is active */
 };
 
 struct hint_layer {
@@ -142,7 +146,30 @@ static const struct hint_layer hint_layers[] = {
     {.layer = 1, .mode = HINT_MODE_LATE}, /* Nav */
     {.layer = 3, .mode = HINT_MODE_LATE}, /* Function */
     {.layer = 4, .mode = HINT_MODE_NOW},  /* Gaming */
+    {.layer = 5, .mode = HINT_MODE_NOW},  /* Mouse, switched by the pads */
 };
+
+static enum hint_mode hint_mode_for(uint8_t layer) {
+    for (int i = 0; i < ARRAY_SIZE(hint_layers); i++) {
+        if (hint_layers[i].layer == layer) {
+            return hint_layers[i].mode;
+        }
+    }
+    return HINT_MODE_NOW;
+}
+
+/* HID indicator state, as the host last reported it; on a peripheral this
+ * arrives through the split link (CONFIG_ZMK_SPLIT_PERIPHERAL_HID_INDICATORS). */
+static zmk_hid_indicators_t hid_leds;
+
+#if LAYER_FEATURES
+
+/* ---- key tracking ----
+ * A key that is down, or one pressed while a late hint layer was held, keeps
+ * the gate shut: hints are for idle hands only.
+ */
+static int keys_down;
+static bool key_used;
 
 static bool status_layer_held(void) {
     if (STATUS_LAYER < 0 || STATUS_LAYER >= 32) {
@@ -168,15 +195,6 @@ static bool any_late_hint_layer(void) {
     }
     for (int i = 0; i < ARRAY_SIZE(hint_layers); i++) {
         if (hint_layers[i].mode == HINT_MODE_LATE && layer_active(hint_layers[i].layer)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool any_immediate_hint_layer(void) {
-    for (int i = 0; i < ARRAY_SIZE(hint_layers); i++) {
-        if (hint_layers[i].mode == HINT_MODE_NOW && layer_active(hint_layers[i].layer)) {
             return true;
         }
     }
@@ -212,24 +230,20 @@ static void gate_close(void) {
 
 static void gate_cb(struct k_work *work) {
     gate_work_pending = false;
-    if (any_late_hint_layer() || any_immediate_hint_layer()) {
-        gate_open();
+    if (!any_late_hint_layer() || keys_down > 0 || key_used) {
+        return;
     }
+    gate_open();
 }
 
 static K_WORK_DELAYABLE_DEFINE(gate_work, gate_cb);
 
-/* key_event: true when a key was pressed or released, false on layer changes. */
-static void gate_evaluate(bool key_event) {
-    if (any_immediate_hint_layer()) {
-        gate_cancel();
-        if (!gate) {
-            gate_open();
-        }
-        return;
-    }
-
+/* key_pressed: true when a key went down, false on a key-up or a layer change.
+ * The gate only ever opens on an idle hand: while any key is down, or once a
+ * key has been used during this hold of the layer, it stays shut. */
+static void gate_evaluate(bool key_pressed) {
     if (!any_late_hint_layer()) {
+        key_used = false;
         gate_close();
         return;
     }
@@ -238,9 +252,15 @@ static void gate_evaluate(bool key_event) {
         return; /* already showing: stays until the layer is released */
     }
 
-    if (key_event) {
-        gate_cancel();
+    if (key_pressed) {
+        key_used = true;
     }
+
+    if (keys_down > 0 || key_used) {
+        gate_cancel();
+        return;
+    }
+
     gate_schedule();
 }
 
@@ -268,6 +288,46 @@ static void request_render(void) {
         render_pending = true;
         k_work_submit(&render_work);
     }
+}
+
+/* ---- state lights ----
+ * Never gated: these say what is on, not what a key would do. Drawn before the
+ * hints, so a hint that shares a pixel wins while its layer is showing.
+ */
+
+#define STATE_LEVEL (CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 2)
+
+#if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
+#define NUMLOCK_PIXEL 3 /* RH C1R1, the key above the keypad */
+#define NUMLOCK_COLOR {.r = STATE_LEVEL, .g = STATE_LEVEL, .b = STATE_LEVEL}
+
+static bool numlock_on(void) { return (hid_leds & ZMK_LED_NUMLOCK_BIT) != 0; }
+#endif
+
+static bool state_wanted(void) {
+#if LAYER_FEATURES
+    if (caps_word_on) {
+        return true;
+    }
+#endif
+#if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
+    return numlock_on();
+#else
+    return false;
+#endif
+}
+
+static void compose_state(struct led_rgb *frame) {
+#if LAYER_FEATURES
+    if (caps_word_on) {
+        frame[2] = (struct led_rgb){r : CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX, g : 0, b : 0};
+    }
+#endif
+#if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
+    if (numlock_on()) {
+        frame[NUMLOCK_PIXEL] = (struct led_rgb)NUMLOCK_COLOR;
+    }
+#endif
 }
 
 /* ---- sources ---- */
@@ -305,15 +365,10 @@ struct layer_indicator_set {
 #define C_GREEN HINT_AT(HALF, 0x34, 0xD3, 0x99)  /* F13-F16 */
 #define C_ORANGE HINT_AT(HALF, 0xFB, 0x92, 0x3C) /* F17-F20 */
 #define C_BLUE HINT_AT(HALF, 0x60, 0xA5, 0xFA)   /* F21-F24 */
+#define C_PAD HINT_AT(HALF, 0xA3, 0xE6, 0x35) /* Mouse: the pad is live */
 
 /* The one always-on hint layer stays at DIM. */
 #define C_SKY_DIM HINT_AT(DIM, 0x22, 0xD3, 0xEE)
-
-#if LAYER_FEATURES
-static const struct key_indicator caps_word_indicators[] = {
-    {.pixel = 2, .color = {.r = BRT, .g = 0, .b = 0}}, /* LH T3 red */
-};
-#endif
 
 /*
  * Go60 LH LED pixel indices          Go60 RH LED pixel indices
@@ -364,9 +419,16 @@ static const struct key_indicator function_indicators[] = {
     {.pixel = 23, .color = C_VIOLET},/* F12 (C5R2, P) */
 };
 
+/* Mouse: the layer the pads switch in while a gesture runs; one pixel at the
+ * inner end of the bottom row marks it. */
+static const struct key_indicator mouse_indicators[] = {
+    {.pixel = 11, .color = C_PAD}, /* inner bottom key, next to the pad */
+};
+
 static const struct layer_indicator_set layer_indicator_sets[] = {
     {.layer = 1, .indicators = nav_indicators, .count = ARRAY_SIZE(nav_indicators)},
     {.layer = 3, .indicators = function_indicators, .count = ARRAY_SIZE(function_indicators)},
+    {.layer = 5, .indicators = mouse_indicators, .count = ARRAY_SIZE(mouse_indicators)},
 };
 
 #else /* left half */
@@ -415,25 +477,24 @@ static const struct key_indicator function_indicators[] = {
     {.pixel = 10, .color = C_BLUE},   /* F24 (C2R4) */
 };
 
+/* Mouse: one pixel at the inner end of the bottom row, next to the pad. */
+static const struct key_indicator mouse_indicators[] = {
+    {.pixel = 0, .color = C_PAD},
+};
+
 static const struct layer_indicator_set layer_indicator_sets[] = {
     {.layer = 1, .indicators = nav_indicators, .count = ARRAY_SIZE(nav_indicators)},
     {.layer = 3, .indicators = function_indicators, .count = ARRAY_SIZE(function_indicators)},
     {.layer = 4, .indicators = gaming_indicators, .count = ARRAY_SIZE(gaming_indicators)},
+    {.layer = 5, .indicators = mouse_indicators, .count = ARRAY_SIZE(mouse_indicators)},
 };
 
 #endif /* half */
 
 static bool hints_wanted(void) {
-#if LAYER_FEATURES
-    if (caps_word_on) {
-        return true;
-    }
-#endif
-    if (!gate) {
-        return false;
-    }
     for (int s = 0; s < ARRAY_SIZE(layer_indicator_sets); s++) {
-        if (layer_active(layer_indicator_sets[s].layer)) {
+        const uint8_t layer = layer_indicator_sets[s].layer;
+        if (layer_active(layer) && (hint_mode_for(layer) == HINT_MODE_NOW || gate)) {
             return true;
         }
     }
@@ -441,18 +502,9 @@ static bool hints_wanted(void) {
 }
 
 static void compose_hints(struct led_rgb *frame) {
-#if LAYER_FEATURES
-    if (caps_word_on) {
-        for (int i = 0; i < ARRAY_SIZE(caps_word_indicators); i++) {
-            frame[caps_word_indicators[i].pixel] = caps_word_indicators[i].color;
-        }
-    }
-#endif
-    if (!gate) {
-        return;
-    }
     for (int s = 0; s < ARRAY_SIZE(layer_indicator_sets); s++) {
-        if (!layer_active(layer_indicator_sets[s].layer)) {
+        const uint8_t layer = layer_indicator_sets[s].layer;
+        if (!layer_active(layer) || (hint_mode_for(layer) == HINT_MODE_LATE && !gate)) {
             continue;
         }
         for (int i = 0; i < layer_indicator_sets[s].count; i++) {
@@ -632,7 +684,7 @@ static bool lighting_allowed(void) {
 }
 
 static bool lighting_wanted(void) {
-    return zmk_rgb_underglow_is_on() || hints_wanted() || status_wanted();
+    return zmk_rgb_underglow_is_on() || hints_wanted() || state_wanted() || status_wanted();
 }
 
 static bool lit(void) { return lighting_allowed() && lighting_wanted(); }
@@ -688,6 +740,7 @@ static void render_now(void) {
         memset(frame, 0, sizeof(struct led_rgb) * STRIP_NUM_PIXELS);
     }
 
+    compose_state(frame);
     compose_hints(frame);
 
     if (status_wanted()) {
@@ -708,6 +761,11 @@ void zmk_rgb_lighting_update(void) { request_render(); }
 /* ---- events ---- */
 
 static int lighting_event_listener(const zmk_event_t *eh) {
+    const struct zmk_hid_indicators_changed *leds = as_zmk_hid_indicators_changed(eh);
+    if (leds) {
+        hid_leds = leds->indicators;
+    }
+
 #if LAYER_FEATURES
     if (as_zmk_caps_word_state_changed(eh)) {
         caps_word_on = as_zmk_caps_word_state_changed(eh)->state;
@@ -740,6 +798,7 @@ static int lighting_event_listener(const zmk_event_t *eh) {
 }
 
 ZMK_LISTENER(rgb_lighting, lighting_event_listener);
+ZMK_SUBSCRIPTION(rgb_lighting, zmk_hid_indicators_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_activity_state_changed);
 #if IS_ENABLED(CONFIG_USB_DEVICE_STACK)
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_usb_conn_state_changed);
@@ -759,10 +818,22 @@ ZMK_SUBSCRIPTION(rgb_lighting, zmk_split_layer_state_changed);
 
 #if LAYER_FEATURES
 
-/* Key presses only restart the idle wait; the gate opens on its own timer. */
+/* Keys keep the gate shut: a key that is down, or one pressed during this hold
+ * of the layer, means the hand is busy and the hints stay dark. */
 static int lighting_key_listener(const zmk_event_t *eh) {
-    if (as_zmk_position_state_changed(eh)) {
+    const struct zmk_position_state_changed *ev = as_zmk_position_state_changed(eh);
+    if (!ev) {
+        return ZMK_EV_EVENT_BUBBLE;
+    }
+
+    if (ev->state) {
+        keys_down++;
         gate_evaluate(true);
+    } else {
+        if (keys_down > 0) {
+            keys_down--;
+        }
+        gate_evaluate(false);
     }
     return ZMK_EV_EVENT_BUBBLE;
 }
@@ -783,6 +854,10 @@ static int zmk_rgb_lighting_init(void) {
         return -ENODEV;
     }
 #endif
+#if LAYER_FEATURES
+    hid_leds = zmk_hid_indicators_get_current_profile();
+#endif
+
     request_render();
     return 0;
 }
