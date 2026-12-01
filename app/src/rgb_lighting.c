@@ -76,9 +76,17 @@ static const struct device *const led_strip = DEVICE_DT_GET(STRIP_CHOSEN);
 static const struct device *const ext_power = DEVICE_DT_GET(DT_INST(0, zmk_ext_power_generic));
 #endif
 
+/* The layer/caps-word/endpoint events only exist in the central image (see the
+ * guard around keymap.c in app/CMakeLists.txt); hints and the status picture
+ * need keymap layer state, so they live there too. */
+#define LAYER_FEATURES (!IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL))
+
 static bool output_on;      /* strip is powered and being driven */
-static bool caps_word_on;
 static bool render_pending; /* a render work item is queued */
+
+#if LAYER_FEATURES
+static bool caps_word_on;
+#endif
 
 static void render_now(void);
 
@@ -106,8 +114,7 @@ static void request_render(void) {
 
 /* ---- sources ---- */
 
-#if IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS) &&                                       \
-    (!IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL))
+#if LAYER_FEATURES && IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS)
 
 struct key_indicator {
     uint8_t pixel;
@@ -184,7 +191,7 @@ static void compose_hints(struct led_rgb *frame) { ARG_UNUSED(frame); }
 
 #endif
 
-#if HAS_INDICATORS
+#if LAYER_FEATURES && HAS_INDICATORS
 
 #define HEXRGB(R, G, B)                                                                            \
     ((struct led_rgb){                                                                             \
@@ -429,20 +436,29 @@ void zmk_rgb_lighting_update(void) { request_render(); }
 /* ---- events ---- */
 
 static int lighting_event_listener(const zmk_event_t *eh) {
+    ARG_UNUSED(eh);
+#if LAYER_FEATURES
     if (as_zmk_caps_word_state_changed(eh)) {
         caps_word_on = as_zmk_caps_word_state_changed(eh)->state;
     }
+#endif
     request_render();
     return ZMK_EV_EVENT_BUBBLE;
 }
 
 ZMK_LISTENER(rgb_lighting, lighting_event_listener);
+ZMK_SUBSCRIPTION(rgb_lighting, zmk_activity_state_changed);
+#if IS_ENABLED(CONFIG_USB_DEVICE_STACK)
+ZMK_SUBSCRIPTION(rgb_lighting, zmk_usb_conn_state_changed);
+#endif
+#if IS_ENABLED(CONFIG_ZMK_BATTERY_REPORTING)
+ZMK_SUBSCRIPTION(rgb_lighting, zmk_battery_state_changed);
+#endif
+#if LAYER_FEATURES
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_layer_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_caps_word_state_changed);
-ZMK_SUBSCRIPTION(rgb_lighting, zmk_activity_state_changed);
-ZMK_SUBSCRIPTION(rgb_lighting, zmk_usb_conn_state_changed);
-ZMK_SUBSCRIPTION(rgb_lighting, zmk_battery_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_endpoint_changed);
+#endif
 
 static int zmk_rgb_lighting_init(void) {
     if (!device_is_ready(led_strip)) {
