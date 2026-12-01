@@ -101,9 +101,7 @@ static void anim_work_cb(struct k_work *work);
 
 static K_WORK_DELAYABLE_DEFINE(anim_work, anim_work_cb);
 
-static void anim_work_cb(struct k_work *work) {
-    render_now();
-}
+static void anim_work_cb(struct k_work *work) { render_now(); }
 
 static void request_render(void) {
     if (!render_pending) {
@@ -150,8 +148,39 @@ static const struct key_indicator gaming_indicators[] = {
     {.pixel = 9, .color = {.r = 0, .g = DIM, .b = DIM}},  /* F (C2R3) */
 };
 
+/* Function layer: one hue per row of F-keys, left half only (layer state does
+ * not exist on the peripheral, so the right-hand F6-F10/F16-F20 keys stay dark).
+ * Colours are expressed as fractions of DIM so they track BRT_MAX. */
+#define FUNC_ROW1_COLOR                                                                            \
+    {.r = (DIM * 31) / 100, .g = (DIM * 76) / 100, .b = DIM} /* sky blue  #4FC3F7 */
+#define FUNC_ROW2_COLOR                                                                            \
+    {.r = (DIM * 51) / 100, .g = (DIM * 78) / 100, .b = (DIM * 52) / 100} /* sage green #81C784 */
+#define FUNC_ROW3_COLOR                                                                            \
+    {.r = (DIM * 73) / 100, .g = (DIM * 41) / 100, .b = (DIM * 78) / 100} /* orchid    #BA68C8 */
+
+static const struct key_indicator function_indicators[] = {
+    /* F1-F5: top row, C5R1..C1R1 */
+    {.pixel = 22, .color = FUNC_ROW1_COLOR},
+    {.pixel = 17, .color = FUNC_ROW1_COLOR},
+    {.pixel = 12, .color = FUNC_ROW1_COLOR},
+    {.pixel = 7, .color = FUNC_ROW1_COLOR},
+    {.pixel = 3, .color = FUNC_ROW1_COLOR},
+    /* F11-F15: second row, C5R2..C1R2 */
+    {.pixel = 23, .color = FUNC_ROW2_COLOR},
+    {.pixel = 18, .color = FUNC_ROW2_COLOR},
+    {.pixel = 13, .color = FUNC_ROW2_COLOR},
+    {.pixel = 8, .color = FUNC_ROW2_COLOR},
+    {.pixel = 4, .color = FUNC_ROW2_COLOR},
+    /* F21-F24: third row, C5R3..C2R3 */
+    {.pixel = 24, .color = FUNC_ROW3_COLOR},
+    {.pixel = 19, .color = FUNC_ROW3_COLOR},
+    {.pixel = 14, .color = FUNC_ROW3_COLOR},
+    {.pixel = 9, .color = FUNC_ROW3_COLOR},
+};
+
 static const struct layer_indicator_set layer_indicator_sets[] = {
     {.layer = 1, .indicators = nav_indicators, .count = ARRAY_SIZE(nav_indicators)},
+    {.layer = 3, .indicators = function_indicators, .count = ARRAY_SIZE(function_indicators)},
     {.layer = 4, .indicators = gaming_indicators, .count = ARRAY_SIZE(gaming_indicators)},
 };
 
@@ -238,8 +267,8 @@ static size_t build_status(struct led_rgb *frame) {
 
     /* Battery status */
 #if IS_ENABLED(CONFIG_ZMK_BATTERY_REPORTING)
-    fill_battery(zmk_battery_state_of_charge(), underglow_bat_lhs, DT_PROP_LEN(UNDERGLOW_INDICATORS, bat_lhs),
-                 frame);
+    fill_battery(zmk_battery_state_of_charge(), underglow_bat_lhs,
+                 DT_PROP_LEN(UNDERGLOW_INDICATORS, bat_lhs), frame);
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING)
     uint8_t peripheral_level = 0;
     int rc = zmk_split_central_get_peripheral_battery_level(0, &peripheral_level);
