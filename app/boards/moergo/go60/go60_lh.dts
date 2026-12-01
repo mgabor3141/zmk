@@ -41,6 +41,7 @@
         numlock     = <1>;
         scrolllock  = <2>;
         output-fallback = <11>;
+        status-layer = <6>; /* Magic: hold it to see the status picture */
         ble-state   = <20 15 10 6>;
         usb-state   = <21>;
     };

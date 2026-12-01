@@ -3,7 +3,8 @@
 
 description: |
   Maps LED pixel indices to status indicator roles for the RGB underglow
-  status overlay. Activated via &rgb_ug RGB_STATUS in a keymap.
+  status picture. The picture is shown while the layer named by status-layer
+  is held (see rgb_lighting.c).
 
 compatible: "zmk,underglow-indicators"
 
@@ -47,3 +48,9 @@ properties:
     type: int
     required: true
     description: LED pixel index shown when preferred transport is not active
+  status-layer:
+    type: int
+    default: 255
+    description: |
+      Layer whose activation shows the status picture (battery, BLE, USB,
+      active-layer pixels). 0xFF disables the held picture.
