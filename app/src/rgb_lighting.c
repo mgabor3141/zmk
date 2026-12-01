@@ -187,18 +187,19 @@ static const struct key_indicator nav_indicators[] = {
 #define FUNC_ROW1_COLOR {.r = (DIM * 31) / 100, .g = (DIM * 76) / 100, .b = DIM}
 #define FUNC_ROW2_COLOR {.r = (DIM * 51) / 100, .g = (DIM * 78) / 100, .b = (DIM * 52) / 100}
 
-/* Function: F6-F10 on the first row, F16-F20 on the second. */
+/* Function: F6-F10 on the first row, F16-F20 on the second. Both rows start at
+ * the outer column, the last key of the row being a transparent one. */
 static const struct key_indicator function_indicators[] = {
-    {.pixel = 7, .color = FUNC_ROW1_COLOR},  /* F6  (C2R1) */
-    {.pixel = 12, .color = FUNC_ROW1_COLOR}, /* F7  (C3R1) */
-    {.pixel = 17, .color = FUNC_ROW1_COLOR}, /* F8  (C4R1) */
-    {.pixel = 22, .color = FUNC_ROW1_COLOR}, /* F9  (C5R1) */
-    {.pixel = 26, .color = FUNC_ROW1_COLOR}, /* F10 (C6R1) */
-    {.pixel = 8, .color = FUNC_ROW2_COLOR},  /* F16 (C2R2) */
-    {.pixel = 13, .color = FUNC_ROW2_COLOR}, /* F17 (C3R2) */
-    {.pixel = 18, .color = FUNC_ROW2_COLOR}, /* F18 (C4R2) */
-    {.pixel = 23, .color = FUNC_ROW2_COLOR}, /* F19 (C5R2) */
-    {.pixel = 27, .color = FUNC_ROW2_COLOR}, /* F20 (C6R2) */
+    {.pixel = 3, .color = FUNC_ROW1_COLOR},  /* F6  (C1R1) */
+    {.pixel = 7, .color = FUNC_ROW1_COLOR},  /* F7  (C2R1) */
+    {.pixel = 12, .color = FUNC_ROW1_COLOR}, /* F8  (C3R1) */
+    {.pixel = 17, .color = FUNC_ROW1_COLOR}, /* F9  (C4R1) */
+    {.pixel = 22, .color = FUNC_ROW1_COLOR}, /* F10 (C5R1) */
+    {.pixel = 4, .color = FUNC_ROW2_COLOR},  /* F16 (C1R2) */
+    {.pixel = 8, .color = FUNC_ROW2_COLOR},  /* F17 (C2R2) */
+    {.pixel = 13, .color = FUNC_ROW2_COLOR}, /* F18 (C3R2) */
+    {.pixel = 18, .color = FUNC_ROW2_COLOR}, /* F19 (C4R2) */
+    {.pixel = 23, .color = FUNC_ROW2_COLOR}, /* F20 (C5R2) */
 };
 
 static const struct layer_indicator_set layer_indicator_sets[] = {
