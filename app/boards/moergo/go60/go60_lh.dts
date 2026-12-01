@@ -121,7 +121,10 @@
          * absolute mode at runtime for the software gestures. */
         sensitivity = "1x";
         data-mode = "relative";
-        primary-tap-enable;
+        /* No primary-tap-enable: in relative mode the ASIC reports its tap bits
+         * as a held button, so a resting finger latches a click that never
+         * releases (seen on hardware 2026-12-01 as a stuck right button).
+         * Clicks come from the keymap until a momentary-tap patch exists. */
         swap-xy;           /* pads are mounted rotated 90 degrees */
         invert-y;
     };
