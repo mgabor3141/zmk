@@ -110,23 +110,16 @@
     cs-gpios = <&go60_ext 5 GPIO_ACTIVE_LOW>;
 
     glidepoint: glidepoint@0 {
-        compatible = "cirque,pinnacle2";
+        compatible = "cirque,pinnacle";
         reg = <0>;
         spi-max-frequency = <1000000>;
         status = "okay";
-        data-ready-gpios = <&go60_ext 4 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+        dr-gpios = <&go60_ext 4 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
 
-        /* nxtkb/cirque-input-module (forked from petejohanson's driver).
-         * relative mode keeps the stock ASIC feel; &crq_mode can switch to
-         * absolute mode at runtime for the software gestures. */
         sensitivity = "1x";
-        data-mode = "relative";
-        /* No primary-tap-enable: in relative mode the ASIC reports its tap bits
-         * as a held button, so a resting finger latches a click that never
-         * releases (seen on hardware 2026-12-01 as a stuck right button).
-         * Clicks come from the keymap until a momentary-tap patch exists. */
-        swap-xy;           /* pads are mounted rotated 90 degrees */
-        invert-y;
+        rotate-90;
+        y-invert;
+        no-secondary-tap;
     };
 };
 

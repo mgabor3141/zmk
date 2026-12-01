@@ -4,8 +4,8 @@ manifest:
       url-base: https://github.com/zephyrproject-rtos
     - name: zmkfirmware
       url-base: https://github.com/zmkfirmware
-    - name: nxtkb
-      url-base: https://github.com/nxtkb
+    - name: petejohanson
+      url-base: https://github.com/petejohanson
   projects:
     - name: zephyr
       remote: zmkfirmware
@@ -45,8 +45,8 @@ manifest:
       path: modules/msgs/zmk-studio-messages
       remote: zmkfirmware
     - name: cirque-input-module
-      remote: nxtkb
-      revision: 8af03a4c061580c14ec8745caf0fa2dd3fc7f042
+      remote: petejohanson
+      revision: 0de55f36bc720b5be3d8880dc856d4d78baf5214
   group-filter: [+optional]
   self:
     west-commands: scripts/west-commands.yml
