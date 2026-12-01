@@ -94,16 +94,20 @@
     cs-gpios = <&go60_ext 5 GPIO_ACTIVE_LOW>;
 
     glidepoint: glidepoint@0 {
-        compatible = "cirque,pinnacle";
+        compatible = "cirque,pinnacle2";
         reg = <0>;
         spi-max-frequency = <1000000>;
         status = "okay";
-        dr-gpios = <&go60_ext 4 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+        data-ready-gpios = <&go60_ext 4 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
 
+        /* nxtkb/cirque-input-module (forked from petejohanson's driver).
+         * relative mode keeps the stock ASIC feel; &crq_mode can switch to
+         * absolute mode at runtime for the software gestures. */
         sensitivity = "1x";
-        rotate-90;
-        y-invert;
-        no-secondary-tap;
+        data-mode = "relative";
+        primary-tap-enable;
+        swap-xy;           /* pads are mounted rotated 90 degrees */
+        invert-y;
     };
 };
 
