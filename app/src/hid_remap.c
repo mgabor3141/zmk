@@ -53,6 +53,8 @@ struct key_override {
 #define K_END HID_USAGE_KEY_KEYBOARD_END
 #define K_F13 HID_USAGE_KEY_KEYBOARD_F13
 #define K_M HID_USAGE_KEY_KEYBOARD_M
+#define K_POWER HID_USAGE_KEY_KEYBOARD_POWER
+#define K_SLEEP 0xF8 /* keyboard page "sleep"; Linux maps it to KEY_SLEEP */
 
 #define HYPER (MOD_LCTL | MOD_LSFT | MOD_LALT | MOD_LGUI)
 
@@ -74,6 +76,11 @@ static const struct key_override mac_overrides[] = {
 
     /* F13 -> Hyper+M (for Hammerspoon mic mute) */
     {0, 0xFF, K_F13, HYPER, K_M},
+
+    /* Sleep: macOS acts on the power key and on nothing else, while Linux maps
+     * the sleep usage itself, so send sleep everywhere and let this turn it into
+     * the power key on a Mac. */
+    {0, 0xFF, K_SLEEP, 0, K_POWER},
 
 };
 
