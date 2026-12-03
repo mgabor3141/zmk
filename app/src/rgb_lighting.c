@@ -147,6 +147,7 @@ struct hint_layer {
 
 static const struct hint_layer hint_layers[] = {
     {.layer = 1, .mode = HINT_MODE_LATE}, /* Nav */
+    {.layer = 2, .mode = HINT_MODE_LATE}, /* Symbol */
     {.layer = 3, .mode = HINT_MODE_LATE}, /* Function */
     {.layer = 4, .mode = HINT_MODE_NOW},  /* Gaming */
     {.layer = 5, .mode = HINT_MODE_NOW},  /* Mouse, switched by the pads */
@@ -421,7 +422,10 @@ struct layer_indicator_set {
 #define C_GREEN HINT_AT(HALF, 0x34, 0xD3, 0x99)  /* F13-F16 */
 #define C_ORANGE HINT_AT(HALF, 0xFB, 0x92, 0x3C) /* F17-F20 */
 #define C_BLUE HINT_AT(HALF, 0x60, 0xA5, 0xFA)   /* F21-F24 */
-#define C_PAD HINT_AT(HALF, 0xCB, 0xD5, 0xE1) /* Mouse: the pad is live, slate white */
+#define C_ANGLE HINT_AT(HALF, 0x81, 0x8C, 0xF8) /* angle brackets */
+#define C_OPER HINT_AT(HALF, 0xF4, 0x72, 0xB6)   /* operators */
+#define C_BASE HINT_AT(HALF, 0x94, 0xA3, 0xB8)   /* AltGr letters, the base colour */
+#define C_PAD HINT_AT(HALF, 0xCB, 0xD5, 0xE1)    /* Mouse: the pad is live, slate white */
 
 /* The one always-on hint layer stays at DIM. */
 #define C_SKY_DIM HINT_AT(DIM, 0x22, 0xD3, 0xEE)
@@ -482,8 +486,37 @@ static const struct key_indicator mouse_indicators[] = {
     {.pixel = 2, .color = C_PAD}, /* RH T3, the inner thumb, &mkp LCLK */
 };
 
+/* Symbol: seven families, the same on both halves. Brackets and braces cyan,
+ * angle brackets indigo, quotes amber, slashes green, operators pink, the
+ * shifted-digit symbols orange, and the AltGr letters in a blue-grey base. */
+static const struct key_indicator symbol_indicators[] = {
+    {.pixel = 3, .color = C_BASE},    /* AltGr-backslash (C1R1) */
+    {.pixel = 7, .color = C_BASE},    /* AltGr-minus     (C2R1) */
+    {.pixel = 12, .color = C_BASE},   /* AltGr-bracket   (C3R1) */
+    {.pixel = 17, .color = C_BASE},   /* AltGr-zero      (C4R1) */
+    {.pixel = 4, .color = C_AMBER},   /* quote           (C1R2) */
+    {.pixel = 8, .color = C_BASE},    /* AltGr-u         (C2R2) */
+    {.pixel = 13, .color = C_BASE},   /* AltGr-i         (C3R2) */
+    {.pixel = 18, .color = C_BASE},   /* AltGr-o         (C4R2) */
+    {.pixel = 23, .color = C_BASE},   /* AltGr-4         (C5R2) */
+    {.pixel = 27, .color = C_BASE},   /* AltGr-d         (C6R2) */
+    {.pixel = 5, .color = C_AMBER},   /* double quote    (C1R3) */
+    {.pixel = 9, .color = C_SKY},     /* (               (C2R3) */
+    {.pixel = 14, .color = C_SKY},    /* )               (C3R3) */
+    {.pixel = 19, .color = C_ORANGE}, /* hash            (C4R3) */
+    {.pixel = 24, .color = C_BASE},   /* AltGr-e         (C5R3) */
+    {.pixel = 28, .color = C_BASE},   /* AltGr-a         (C6R3) */
+    {.pixel = 6, .color = C_ORANGE},  /* ampersand       (C1R4) */
+    {.pixel = 10, .color = C_OPER},   /* plus            (C2R4) */
+    {.pixel = 15, .color = C_ORANGE}, /* percent         (C3R4) */
+    {.pixel = 20, .color = C_BASE},   /* AltGr-dot       (C4R4) */
+    {.pixel = 25, .color = C_BASE},   /* AltGr-t         (C5R4) */
+    {.pixel = 29, .color = C_BASE},   /* AltGr-m         (C6R4) */
+};
+
 static const struct layer_indicator_set layer_indicator_sets[] = {
     {.layer = 1, .indicators = nav_indicators, .count = ARRAY_SIZE(nav_indicators)},
+    {.layer = 2, .indicators = symbol_indicators, .count = ARRAY_SIZE(symbol_indicators)},
     {.layer = 3, .indicators = function_indicators, .count = ARRAY_SIZE(function_indicators)},
     {.layer = 5, .indicators = mouse_indicators, .count = ARRAY_SIZE(mouse_indicators)},
 };
@@ -534,8 +567,36 @@ static const struct key_indicator function_indicators[] = {
     {.pixel = 10, .color = C_BLUE},   /* F24 (C2R4) */
 };
 
+static const struct key_indicator symbol_indicators[] = {
+    {.pixel = 22, .color = C_GREEN},  /* slash           (C5R1) */
+    {.pixel = 17, .color = C_SKY},    /* (               (C4R1) */
+    {.pixel = 12, .color = C_SKY},    /* )               (C3R1) */
+    {.pixel = 7, .color = C_GREEN},   /* backslash       (C2R1) */
+    {.pixel = 3, .color = C_AMBER},   /* triple backtick (C1R1) */
+    {.pixel = 27, .color = C_AMBER},  /* backtick        (C6R2) */
+    {.pixel = 23, .color = C_SKY},    /* [               (C5R2) */
+    {.pixel = 18, .color = C_SKY},    /* {               (C4R2) */
+    {.pixel = 13, .color = C_SKY},    /* }               (C3R2) */
+    {.pixel = 8, .color = C_SKY},     /* ]               (C2R2) */
+    {.pixel = 4, .color = C_ORANGE},  /* !               (C1R2) */
+    {.pixel = 24, .color = C_ORANGE}, /* ^               (C5R3) */
+    {.pixel = 19, .color = C_OPER},   /* =               (C4R3) */
+    {.pixel = 14, .color = C_OPER},   /* -               (C3R3) */
+    {.pixel = 9, .color = C_ORANGE},  /* $               (C2R3) */
+    {.pixel = 5, .color = C_GREEN},   /* ?               (C1R3) */
+    {.pixel = 29, .color = C_OPER},   /* ~               (C6R4) */
+    {.pixel = 25, .color = C_ANGLE},  /* <               (C5R4) */
+    {.pixel = 20, .color = C_GREEN},  /* |               (C4R4) */
+    {.pixel = 15, .color = C_OPER},   /* _               (C3R4) */
+    {.pixel = 10, .color = C_ANGLE},  /* >               (C2R4) */
+    {.pixel = 6, .color = C_OPER},    /* *               (C1R4) */
+    {.pixel = 0, .color = C_ORANGE},  /* :               (T1) */
+    {.pixel = 2, .color = C_ORANGE},  /* @               (T3) */
+};
+
 static const struct layer_indicator_set layer_indicator_sets[] = {
     {.layer = 1, .indicators = nav_indicators, .count = ARRAY_SIZE(nav_indicators)},
+    {.layer = 2, .indicators = symbol_indicators, .count = ARRAY_SIZE(symbol_indicators)},
     {.layer = 3, .indicators = function_indicators, .count = ARRAY_SIZE(function_indicators)},
     {.layer = 4, .indicators = gaming_indicators, .count = ARRAY_SIZE(gaming_indicators)},
 };
