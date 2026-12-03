@@ -300,15 +300,31 @@ static void request_render(void) {
  */
 
 #define STATE_LEVEL (CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 2)
+#define DIM_LEVEL (CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 4)
+#define BRT_LEVEL CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX
+
+/* Locks are red, matching the pixels the Magic layer already uses for them. */
+#define CAPS_WORD_COLOR {.r = DIM_LEVEL, .g = 0, .b = 0} /* dim: Caps Word */
+#define CAPS_LOCK_COLOR {.r = BRT_LEVEL, .g = 0, .b = 0} /* full: a real Caps Lock */
+#define NUMLOCK_COLOR {.r = STATE_LEVEL, .g = 0, .b = 0} /* half: NumLock */
+
+/* Caps Word is shown on the left thumb (LH T2); a latched Caps Lock adds the
+ * key that turns it off (RH C6R4) so it can be found under the right hand. */
+#define CAPS_PIXEL_LH 1  /* LH T2 */
+#define CAPS_PIXEL_RH 29 /* RH C6R4, the Caps Word key */
+
+static bool caps_lock_on(void) { return (hid_leds & ZMK_LED_CAPSLOCK_BIT) != 0; }
 
 #if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
 #define NUMLOCK_PIXEL 3 /* RH C1R1, the key above the keypad */
-#define NUMLOCK_COLOR {.r = STATE_LEVEL, .g = STATE_LEVEL, .b = STATE_LEVEL}
 
 static bool numlock_on(void) { return (hid_leds & ZMK_LED_NUMLOCK_BIT) != 0; }
 #endif
 
 static bool state_wanted(void) {
+    if (caps_lock_on()) {
+        return true;
+    }
 #if LAYER_FEATURES
     if (caps_word_on) {
         return true;
@@ -344,11 +360,23 @@ static void compose_bar(struct led_rgb *frame) {
 }
 
 static void compose_state(struct led_rgb *frame) {
+    /* A latched Caps Lock wins the pixel: it is the state that changes what
+     * typing does, while Caps Word is only a convenience. */
+    if (caps_lock_on()) {
 #if LAYER_FEATURES
-    if (caps_word_on) {
-        frame[2] = (struct led_rgb){r : CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX, g : 0, b : 0};
-    }
+        frame[CAPS_PIXEL_LH] = (struct led_rgb)CAPS_LOCK_COLOR;
 #endif
+#if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
+        frame[CAPS_PIXEL_RH] = (struct led_rgb)CAPS_LOCK_COLOR;
+#endif
+    } else {
+#if LAYER_FEATURES
+        if (caps_word_on) {
+            frame[CAPS_PIXEL_LH] = (struct led_rgb)CAPS_WORD_COLOR;
+        }
+#endif
+    }
+
 #if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
     /* The key above the keypad only carries the NumLock state while Nav, the
      * layer that turns it into a key, is up. */
