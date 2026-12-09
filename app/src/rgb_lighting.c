@@ -551,6 +551,15 @@ static const struct key_indicator nav_indicators[] = {
     {.pixel = 6, .color = C_TEAL},   /* PgDn (C1R4, hold) */
 };
 
+/* Clean: the ESDF cluster on its own, which is also how you can tell the layer
+ * is on at all, since the layout is otherwise a base lookalike. */
+static const struct key_indicator clean_indicators[] = {
+    {.pixel = 13, .color = C_SKY_DIM}, /* E */
+    {.pixel = 19, .color = C_SKY_DIM}, /* S */
+    {.pixel = 14, .color = C_SKY_DIM}, /* D */
+    {.pixel = 9, .color = C_SKY_DIM},  /* F */
+};
+
 /* Gaming: the ESDF cluster in cyan, plus the seam of each shifted row. The rows
  * wrap around, so both ends are marked: the outer ends (Q, A, Z) amber and the
  * inner ends (T, G, B) violet. */
@@ -619,6 +628,7 @@ static const struct layer_indicator_set layer_indicator_sets[] = {
     {.layer = 1, .indicators = nav_indicators, .count = ARRAY_SIZE(nav_indicators)},
     {.layer = 2, .indicators = symbol_indicators, .count = ARRAY_SIZE(symbol_indicators)},
     {.layer = 3, .indicators = function_indicators, .count = ARRAY_SIZE(function_indicators)},
+    {.layer = 4, .indicators = clean_indicators, .count = ARRAY_SIZE(clean_indicators)},
     {.layer = 5, .indicators = gaming_indicators, .count = ARRAY_SIZE(gaming_indicators)},
 };
 
