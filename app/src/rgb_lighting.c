@@ -425,6 +425,8 @@ struct layer_indicator_set {
 #define C_ANGLE HINT_AT(HALF, 0x81, 0x8C, 0xF8) /* angle brackets */
 #define C_OPER HINT_AT(HALF, 0xF4, 0x72, 0xB6)   /* operators */
 #define C_BASE HINT_AT(HALF, 0x94, 0xA3, 0xB8)   /* AltGr letters, the base colour */
+#define C_CAPTURE HINT_AT(HALF, 0xA3, 0xE6, 0x35) /* screen recorder bindings */
+#define C_BLANK HINT_AT(DIM, 0x94, 0xA3, 0xB8)   /* an F key with nothing bound to it */
 #define C_PAD HINT_AT(HALF, 0xCB, 0xD5, 0xE1)    /* Mouse: the pad is live, slate white */
 
 /* The one always-on hint layer stays at DIM. */
@@ -553,18 +555,17 @@ static const struct key_indicator function_indicators[] = {
     {.pixel = 12, .color = C_SKY},    /* F3  (C3R1) */
     {.pixel = 7, .color = C_SKY},     /* F4  (C2R1) */
     {.pixel = 3, .color = C_AMBER},   /* F5  (C1R1) */
-    {.pixel = 23, .color = C_GREEN},  /* F13 (C5R2) */
-    {.pixel = 18, .color = C_GREEN},  /* F14 (C4R2) */
-    {.pixel = 13, .color = C_GREEN},  /* F15 (C3R2) */
-    {.pixel = 8, .color = C_GREEN},   /* F16 (C2R2) */
-    {.pixel = 24, .color = C_ORANGE}, /* F17 (C5R3) */
-    {.pixel = 19, .color = C_ORANGE}, /* F18 (C4R3) */
-    {.pixel = 14, .color = C_ORANGE}, /* F19 (C3R3) */
-    {.pixel = 9, .color = C_ORANGE},  /* F20 (C2R3) */
-    {.pixel = 25, .color = C_BLUE},   /* F21 (C5R4) */
-    {.pixel = 20, .color = C_BLUE},   /* F22 (C4R4) */
-    {.pixel = 15, .color = C_BLUE},   /* F23 (C3R4) */
-    {.pixel = 10, .color = C_BLUE},   /* F24 (C2R4) */
+    {.pixel = 23, .color = C_BLANK},   /* F13 (C5R2), unbound */
+    {.pixel = 18, .color = C_BLANK},   /* F14 (C4R2), unbound */
+    {.pixel = 13, .color = C_BLANK},   /* F15 (C3R2), unbound */
+    {.pixel = 8, .color = C_CAPTURE},  /* F16 (C2R2), save the last three minutes */
+    {.pixel = 24, .color = C_BLANK},   /* F17 (C5R3), unbound */
+    {.pixel = 19, .color = C_BLANK},   /* F18 (C4R3), unbound */
+    {.pixel = 14, .color = C_BLANK},   /* F19 (C3R3), unbound */
+    {.pixel = 9, .color = C_BLANK},    /* F20 (C2R3), unbound */
+    {.pixel = 25, .color = C_CAPTURE}, /* F21 (C5R4), toggle the recorder overlay */
+    {.pixel = 20, .color = C_BLANK},   /* F22 (C4R4), unbound */
+    /* F23 and F24 are not on this layer: the thumbs send them. */
 };
 
 static const struct key_indicator symbol_indicators[] = {
