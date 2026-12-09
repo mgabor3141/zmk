@@ -149,8 +149,8 @@ static const struct hint_layer hint_layers[] = {
     {.layer = 1, .mode = HINT_MODE_LATE}, /* Nav */
     {.layer = 2, .mode = HINT_MODE_LATE}, /* Symbol */
     {.layer = 3, .mode = HINT_MODE_LATE}, /* Function */
-    {.layer = 4, .mode = HINT_MODE_NOW},  /* Gaming */
-    {.layer = 5, .mode = HINT_MODE_NOW},  /* Mouse, switched by the pads */
+    {.layer = 5, .mode = HINT_MODE_NOW},  /* Gaming */
+    {.layer = 6, .mode = HINT_MODE_NOW},  /* Mouse, switched by the pads */
 };
 
 static enum hint_mode hint_mode_for(uint8_t layer) {
@@ -516,11 +516,20 @@ static const struct key_indicator symbol_indicators[] = {
     {.pixel = 29, .color = C_BASE},   /* AltGr-m         (C6R4) */
 };
 
+/* Gaming: an arrow cluster where the right hand rests, in blue. */
+static const struct key_indicator gaming_indicators[] = {
+    {.pixel = 11, .color = C_BLUE}, /* LEFT  (C2R5) */
+    {.pixel = 16, .color = C_BLUE}, /* DOWN  (C3R5) */
+    {.pixel = 21, .color = C_BLUE}, /* RIGHT (C4R5) */
+    {.pixel = 15, .color = C_BLUE}, /* UP    (C3R4, the comma key) */
+};
+
 static const struct layer_indicator_set layer_indicator_sets[] = {
     {.layer = 1, .indicators = nav_indicators, .count = ARRAY_SIZE(nav_indicators)},
     {.layer = 2, .indicators = symbol_indicators, .count = ARRAY_SIZE(symbol_indicators)},
     {.layer = 3, .indicators = function_indicators, .count = ARRAY_SIZE(function_indicators)},
-    {.layer = 5, .indicators = mouse_indicators, .count = ARRAY_SIZE(mouse_indicators)},
+    {.layer = 5, .indicators = gaming_indicators, .count = ARRAY_SIZE(gaming_indicators)},
+    {.layer = 6, .indicators = mouse_indicators, .count = ARRAY_SIZE(mouse_indicators)},
 };
 
 #else /* left half */
@@ -540,11 +549,17 @@ static const struct key_indicator nav_indicators[] = {
     {.pixel = 6, .color = C_TEAL},   /* PgDn (C1R4, hold) */
 };
 
+/* Gaming: the ESDF cluster in cyan; on the shifted rows the Q and A keys carry
+ * T and G (violet), the W key carries Q (amber). The S key carries A but keeps
+ * its ESDF colour. */
 static const struct key_indicator gaming_indicators[] = {
-    {.pixel = 13, .color = C_SKY_DIM}, /* E (C3R2) */
-    {.pixel = 19, .color = C_SKY_DIM}, /* S (C4R3) */
-    {.pixel = 14, .color = C_SKY_DIM}, /* D (C3R3) */
-    {.pixel = 9, .color = C_SKY_DIM},  /* F (C2R3) */
+    {.pixel = 13, .color = C_SKY_DIM},    /* E, sends W */
+    {.pixel = 19, .color = C_SKY_DIM},    /* S, sends A */
+    {.pixel = 14, .color = C_SKY_DIM},    /* D, sends S */
+    {.pixel = 9, .color = C_SKY_DIM},     /* F, sends D */
+    {.pixel = 23, .color = C_VIOLET},     /* Q, sends T */
+    {.pixel = 24, .color = C_VIOLET},     /* A, sends G */
+    {.pixel = 18, .color = C_AMBER},      /* W, sends Q */
 };
 
 /* Function: F1-F12 in groups of four from the left, F13-F24 on the letter rows
@@ -599,7 +614,7 @@ static const struct layer_indicator_set layer_indicator_sets[] = {
     {.layer = 1, .indicators = nav_indicators, .count = ARRAY_SIZE(nav_indicators)},
     {.layer = 2, .indicators = symbol_indicators, .count = ARRAY_SIZE(symbol_indicators)},
     {.layer = 3, .indicators = function_indicators, .count = ARRAY_SIZE(function_indicators)},
-    {.layer = 4, .indicators = gaming_indicators, .count = ARRAY_SIZE(gaming_indicators)},
+    {.layer = 5, .indicators = gaming_indicators, .count = ARRAY_SIZE(gaming_indicators)},
 };
 
 #endif /* half */

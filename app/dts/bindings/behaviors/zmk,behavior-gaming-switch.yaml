@@ -1,0 +1,8 @@
+# Copyright (c) 2026 The ZMK Contributors
+# SPDX-License-Identifier: MIT
+
+description: Switch between the gaming layers, 0 toggles using the last one
+
+compatible: "zmk,behavior-gaming-switch"
+
+include: one_param.yaml

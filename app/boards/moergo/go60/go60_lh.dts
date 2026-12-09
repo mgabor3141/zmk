@@ -31,17 +31,17 @@
     */
     underglow_indicators: underglow-indicators {
         compatible  = "zmk,underglow-indicators";
-        /* Layer -> pixel: Base Nav Symbol Function(none) Gaming Mouse Magic(none).
-         * 0xFF means the layer has no status indicator (Function and Magic are
-         * momentary-only). The array is indexed by layer number. */
-        layer-state = <26 22 17 0xFF 7 3 0xFF>;
+        /* Layer -> pixel, indexed by layer number:
+         * Base Nav Symbol Function(none) Clean(none) Gaming Mouse Magic(none).
+         * 0xFF means the layer has no status indicator. */
+        layer-state = <26 22 17 0xFF 0xFF 7 3 0xFF>;
         bat-lhs     = <27 23 18 13 8 4>;
         bat-rhs     = <28 24 19 14 9 5>;
         capslock    = <0>;
         numlock     = <1>;
         scrolllock  = <2>;
         output-fallback = <11>;
-        status-layer = <6>; /* Magic: hold it to see the status picture */
+        status-layer = <7>; /* Magic: hold it to see the status picture */
         ble-state   = <20 15 10 6>;
         usb-state   = <21>;
     };
