@@ -34,7 +34,7 @@
         /* Layer -> pixel, indexed by layer number:
          * Base Nav Symbol Function(none) Clean(none) Gaming Mouse Magic(none).
          * 0xFF means the layer has no status indicator. */
-        layer-state = <26 22 17 0xFF 0xFF 7 3 0xFF>;
+        layer-state = <26 22 17 0xFF 12 7 3 0xFF>;
         bat-lhs     = <27 23 18 13 8 4>;
         bat-rhs     = <28 24 19 14 9 5>;
         capslock    = <0>;

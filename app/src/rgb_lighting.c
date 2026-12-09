@@ -479,6 +479,8 @@ static const struct key_indicator function_indicators[] = {
     {.pixel = 22, .color = C_VIOLET},/* F10 (C5R1) */
     {.pixel = 18, .color = C_VIOLET},/* F11 (C4R2, O) */
     {.pixel = 23, .color = C_VIOLET},/* F12 (C5R2, P) */
+    {.pixel = 4, .color = C_TEAL},   /* Y (C1R2): select the Clean layer */
+    {.pixel = 8, .color = C_TEAL},   /* U (C2R2): select the Gaming layer */
 };
 
 /* Mouse: the layer the pads switch in while a gesture runs. Only the right
