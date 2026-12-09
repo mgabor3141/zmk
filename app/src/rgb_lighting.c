@@ -549,17 +549,20 @@ static const struct key_indicator nav_indicators[] = {
     {.pixel = 6, .color = C_TEAL},   /* PgDn (C1R4, hold) */
 };
 
-/* Gaming: the ESDF cluster in cyan; on the shifted rows the Q and A keys carry
- * T and G (violet), the W key carries Q (amber). The S key carries A but keeps
- * its ESDF colour. */
+/* Gaming: the ESDF cluster in cyan, plus the seam of each shifted row. The rows
+ * wrap around, so both ends are marked: the outer ends (Q, A, Z) amber and the
+ * inner ends (T, G, B) violet. */
 static const struct key_indicator gaming_indicators[] = {
-    {.pixel = 13, .color = C_SKY_DIM},    /* E, sends W */
-    {.pixel = 19, .color = C_SKY_DIM},    /* S, sends A */
-    {.pixel = 14, .color = C_SKY_DIM},    /* D, sends S */
-    {.pixel = 9, .color = C_SKY_DIM},     /* F, sends D */
-    {.pixel = 23, .color = C_VIOLET},     /* Q, sends T */
-    {.pixel = 24, .color = C_VIOLET},     /* A, sends G */
-    {.pixel = 18, .color = C_AMBER},      /* W, sends Q */
+    {.pixel = 13, .color = C_SKY_DIM}, /* E, sends W */
+    {.pixel = 19, .color = C_SKY_DIM}, /* S, sends A */
+    {.pixel = 14, .color = C_SKY_DIM}, /* D, sends S */
+    {.pixel = 9, .color = C_SKY_DIM},  /* F, sends D */
+    {.pixel = 23, .color = C_AMBER},   /* Q, outer end of the first row */
+    {.pixel = 24, .color = C_AMBER},   /* A, outer end of the second row */
+    {.pixel = 25, .color = C_AMBER},   /* Z, outer end of the third row */
+    {.pixel = 4, .color = C_VIOLET},   /* T, inner end of the first row */
+    {.pixel = 5, .color = C_VIOLET},   /* G, inner end of the second row */
+    {.pixel = 6, .color = C_VIOLET},   /* B, inner end of the third row */
 };
 
 /* Function: F1-F12 in groups of four from the left, F13-F24 on the letter rows
@@ -910,6 +913,9 @@ static int lighting_event_listener(const zmk_event_t *eh) {
 
     if (as_zmk_layer_state_changed(eh)) {
         gate_evaluate(false);
+        /* The mask itself changed, so the peripheral needs it whether or not the
+         * gate moved; otherwise always-on layers never light over there. */
+        sync_split_state();
     }
 
     const struct zmk_activity_state_changed *activity = as_zmk_activity_state_changed(eh);
