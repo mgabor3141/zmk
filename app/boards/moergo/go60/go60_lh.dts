@@ -37,6 +37,9 @@
         layer-state = <26 22 17 0xFF 12 7 3 0xFF>;
         bat-lhs     = <27 23 18 13 8 4>;
         bat-rhs     = <28 24 19 14 9 5>;
+        capslock    = <0>;
+        numlock     = <1>;
+        scrolllock  = <2>;
         output-fallback = <11>;
         status-layer = <7>; /* Magic: hold it to see the status picture */
         ble-state   = <20 15 10 6>;

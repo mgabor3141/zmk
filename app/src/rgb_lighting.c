@@ -151,7 +151,6 @@ static const struct hint_layer hint_layers[] = {
     {.layer = 3, .mode = HINT_MODE_LATE}, /* Function */
     {.layer = 5, .mode = HINT_MODE_NOW},  /* Gaming */
     {.layer = 6, .mode = HINT_MODE_NOW},  /* Mouse, switched by the pads */
-    {.layer = 7, .mode = HINT_MODE_LATE}, /* Magic */
 };
 
 static enum hint_mode hint_mode_for(uint8_t layer) {
@@ -305,13 +304,10 @@ static void request_render(void) {
 #define DIM_LEVEL (CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX / 4)
 #define BRT_LEVEL CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX
 
-/* Locks are red, matching the pixels the Magic layer already uses for them.
- * A lock lamp has two faces: red while the lock is on, a faint grey while it is
- * off, so the key still reads as a key when the lock means nothing. */
+/* Locks are red, matching the pixels the Magic layer already uses for them. */
 #define CAPS_WORD_COLOR {.r = DIM_LEVEL, .g = 0, .b = 0} /* dim: Caps Word */
 #define CAPS_LOCK_COLOR {.r = BRT_LEVEL, .g = 0, .b = 0} /* full: a real Caps Lock */
-#define LOCK_ON_COLOR {.r = STATE_LEVEL, .g = 0, .b = 0} /* half: the lock is on */
-#define LOCK_OFF_COLOR {.r = STATE_LEVEL / 8, .g = STATE_LEVEL / 8, .b = STATE_LEVEL / 8}
+#define NUMLOCK_COLOR {.r = STATE_LEVEL, .g = 0, .b = 0} /* half: NumLock */
 
 /* Caps Word is shown on the left thumb (LH T2); a latched Caps Lock adds the
  * key that turns it off (RH C6R4) so it can be found under the right hand. */
@@ -319,6 +315,12 @@ static void request_render(void) {
 #define CAPS_PIXEL_RH 29 /* RH C6R4, the Caps Word key */
 
 static bool caps_lock_on(void) { return (hid_leds & ZMK_LED_CAPSLOCK_BIT) != 0; }
+
+#if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
+#define NUMLOCK_PIXEL 3 /* RH C1R1, the key above the keypad */
+
+static bool numlock_on(void) { return (hid_leds & ZMK_LED_NUMLOCK_BIT) != 0; }
+#endif
 
 static bool state_wanted(void) {
     if (caps_lock_on()) {
@@ -329,7 +331,11 @@ static bool state_wanted(void) {
         return true;
     }
 #endif
+#if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
+    return numlock_on() && layer_active(1);
+#else
     return false;
+#endif
 }
 
 /* Red across both top rows while the microphone is muted: at full brightness
@@ -371,6 +377,14 @@ static void compose_state(struct led_rgb *frame) {
         }
 #endif
     }
+
+#if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
+    /* The key above the keypad only carries the NumLock state while Nav, the
+     * layer that turns it into a key, is up. */
+    if (numlock_on() && layer_active(1)) {
+        frame[NUMLOCK_PIXEL] = (struct led_rgb)NUMLOCK_COLOR;
+    }
+#endif
 }
 
 /* ---- sources ---- */
@@ -380,10 +394,6 @@ static void compose_state(struct led_rgb *frame) {
 struct key_indicator {
     uint8_t pixel;
     struct led_rgb color;
-    /* A lock lamp mirrors a host lock: led is the indicator bit to test, and
-     * color/idle are the two faces of the lamp. led == 0 is a plain hint. */
-    uint8_t led;
-    struct led_rgb idle;
 };
 
 struct layer_indicator_set {
@@ -399,14 +409,9 @@ struct layer_indicator_set {
 /* HINT_AT takes a web colour and scales it to the given level, so every hint
  * follows the brightness setting. Momentary layers (Nav, Function and the
  * status picture) are drawn at half brightness because they only appear while
- * the hand is on that layer; always-on hints such as Gaming stay at DIM.
- *
- * LEVEL is a fraction of BRT_MAX, the configured brightness ceiling, so the
- * divisor is BRT_MAX and not 255. Getting that wrong dimmed every hint to a
- * sixth of its value: only the pure reds (a lock lamp, the mute bar) still
- * showed, and the rest looked like a keyboard with no hints at all. */
+ * the hand is on that layer; always-on hints such as Gaming stay at DIM. */
 #define HINT_AT(LEVEL, R, G, B)                                                                    \
-    {.r = ((LEVEL) * (R)) / BRT, .g = ((LEVEL) * (G)) / BRT, .b = ((LEVEL) * (B)) / BRT}
+    {.r = ((LEVEL) * (R)) / 0xff, .g = ((LEVEL) * (G)) / 0xff, .b = ((LEVEL) * (B)) / 0xff}
 
 #define C_SKY HINT_AT(HALF, 0x22, 0xD3, 0xEE)    /* cyan */
 #define C_AMBER HINT_AT(HALF, 0xFB, 0xBF, 0x24)  /* amber */
@@ -423,8 +428,6 @@ struct layer_indicator_set {
 #define C_CAPTURE HINT_AT(HALF, 0xA3, 0xE6, 0x35) /* screen recorder bindings */
 #define C_BLANK HINT_AT(DIM, 0x94, 0xA3, 0xB8)   /* an F key with nothing bound to it */
 #define C_PAD HINT_AT(HALF, 0xCB, 0xD5, 0xE1)    /* Mouse: the pad is live, slate white */
-#define C_LOCK_ON HINT_AT(HALF, 0xFF, 0x00, 0x00) /* a host lock that is on: red */
-#define C_LOCK_OFF HINT_AT(DIM, 0x55, 0x5E, 0x6B) /* the same lamp, off: a faint grey */
 
 /* The one always-on hint layer stays at DIM. */
 #define C_SKY_DIM HINT_AT(DIM, 0x22, 0xD3, 0xEE)
@@ -446,9 +449,6 @@ struct layer_indicator_set {
 /* Nav: digits and every 0 amber, operators teal, decimal its own, Tab and
  * Enter keep their own hue. */
 static const struct key_indicator nav_indicators[] = {
-    /* NumLock, the one lock on the layer, so it is a lock lamp: it waits for
-     * the layer's own delay and turns red only while the lock is on. */
-    {.pixel = 7, .color = C_LOCK_ON, .led = ZMK_LED_NUMLOCK_BIT, .idle = C_LOCK_OFF},
     {.pixel = 4, .color = C_TEAL},   /* KP_MULTIPLY (C1R2) */
     {.pixel = 8, .color = C_AMBER},  /* KP_N7 (C2R2) */
     {.pixel = 13, .color = C_AMBER}, /* KP_N8 (C3R2) */
@@ -526,17 +526,14 @@ static const struct key_indicator gaming_indicators[] = {
     {.pixel = 15, .color = C_BLUE}, /* UP    (C3R4, the comma key) */
 };
 
-/* Magic: the keys a normal keyboard puts where they are here too. Print
- * Screen, Scroll Lock and Pause sit above Insert on the number row (6, 7, 8),
- * Insert is below them on Y, and Menu is down by the right arrow. Scroll Lock
- * is the one with a state, so it is a lock lamp rather than a hint. */
+/* Magic: the five keys nobody presses often, Insert through Menu, on the home
+ * row. Dim slate, the same grey as an unbound F key. */
 static const struct key_indicator utility_indicators[] = {
-    {.pixel = 3, .color = C_BLANK},  /* 6: Print Screen */
-    {.pixel = 7, .color = C_LOCK_ON, .led = ZMK_LED_SCROLLLOCK_BIT, .idle = C_LOCK_OFF},
-    /* 7: Scroll Lock */
-    {.pixel = 12, .color = C_BLANK}, /* 8: Pause/Break */
-    {.pixel = 4, .color = C_BLANK},  /* Y: Insert */
-    {.pixel = 21, .color = C_BLANK}, /* between right arrow and slash: Menu */
+    {.pixel = 5, .color = C_BLANK},  /* H: Insert */
+    {.pixel = 9, .color = C_BLANK},  /* J: Print Screen */
+    {.pixel = 14, .color = C_BLANK}, /* K: Pause/Break */
+    {.pixel = 19, .color = C_BLANK}, /* L: Scroll Lock */
+    {.pixel = 24, .color = C_BLANK}, /* SEMI: Menu */
 };
 
 static const struct layer_indicator_set layer_indicator_sets[] = {
@@ -665,9 +662,8 @@ static void compose_hints(struct led_rgb *frame) {
             continue;
         }
         for (int i = 0; i < layer_indicator_sets[s].count; i++) {
-            const struct key_indicator *ind = &layer_indicator_sets[s].indicators[i];
-            bool led = ind->led != 0 && (hid_leds & ind->led) != 0;
-            frame[ind->pixel] = led ? ind->color : ind->idle;
+            frame[layer_indicator_sets[s].indicators[i].pixel] =
+                layer_indicator_sets[s].indicators[i].color;
         }
     }
 }
@@ -742,9 +738,19 @@ static size_t build_status(struct led_rgb *frame) {
 #endif
 #endif
 
-    /* Active layers, one pixel per layer ordinal. Locks are not drawn here: each
-     * one lives on the layer that holds its key, as a lamp in that layer's hint
-     * table, so there is exactly one path that decides how a lock looks. */
+    /* HID lock indicators */
+    zmk_hid_indicators_t led_flags = zmk_hid_indicators_get_current_profile();
+    if (led_flags & ZMK_LED_CAPSLOCK_BIT) {
+        frame[DT_PROP(UNDERGLOW_INDICATORS, capslock)] = ind_red;
+    }
+    if (led_flags & ZMK_LED_NUMLOCK_BIT) {
+        frame[DT_PROP(UNDERGLOW_INDICATORS, numlock)] = ind_red;
+    }
+    if (led_flags & ZMK_LED_SCROLLLOCK_BIT) {
+        frame[DT_PROP(UNDERGLOW_INDICATORS, scrolllock)] = ind_red;
+    }
+
+    /* Active layers, one pixel per layer ordinal. */
     for (uint8_t i = 0; i < DT_PROP_LEN(UNDERGLOW_INDICATORS, layer_state); i++) {
         uint8_t pixel = underglow_layer_state[i];
         if (pixel == 0xFF) {
