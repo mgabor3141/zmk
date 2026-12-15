@@ -813,6 +813,47 @@ static bool usb_powered(void) {
 #endif
 }
 
+/* TEMPORARY DIAGNOSTIC: remove once the lamp refactor is verified on hardware.
+ * Paints the numbers the lighting code is working with, in red, so a photo of
+ * the right half says whether the mask, the gate and the tables are right.
+ *   0 1 2 3 4   entry count of the first indicator set, bit 0..4 (19 = 0,1,4)
+ *   11 16 21    number of indicator sets, bit 0..2 (6 = 11, 21)
+ *   26          the layer mask carries Nav
+ *   27          the hint gate is open
+ *   29          hints_wanted() says yes
+ */
+static void compose_debug(struct led_rgb *frame) {
+#if LAYER_STATE_AVAILABLE && IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS)
+    struct led_rgb red = {.r = CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX, .g = 0, .b = 0};
+
+    uint8_t count = layer_indicator_sets[0].count;
+    for (int b = 0; b < 5; b++) {
+        if (count & BIT(b)) {
+            frame[b] = red;
+        }
+    }
+
+    const uint8_t bits[3] = {11, 16, 21};
+    for (int b = 0; b < 3; b++) {
+        if (ARRAY_SIZE(layer_indicator_sets) & BIT(b)) {
+            frame[bits[b]] = red;
+        }
+    }
+
+    if (layer_active(1)) {
+        frame[26] = red;
+    }
+    if (gate) {
+        frame[27] = red;
+    }
+    if (hints_wanted()) {
+        frame[29] = red;
+    }
+#else
+    ARG_UNUSED(frame);
+#endif
+}
+
 static bool lighting_allowed(void) {
     switch (zmk_activity_get_state()) {
     case ZMK_ACTIVITY_ACTIVE:
@@ -887,6 +928,7 @@ static void render_now(void) {
     compose_state(frame);
     compose_bar(frame);
     compose_hints(frame);
+    compose_debug(frame);
 
     if (status_wanted()) {
         build_status(frame);
