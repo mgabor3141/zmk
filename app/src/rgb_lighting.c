@@ -443,7 +443,7 @@ struct layer_indicator_set {
 static const struct key_indicator nav_indicators[] = {
     /* NumLock, the one lock on the layer, so it is a lock lamp: it waits for
      * the layer's own delay and turns red only while the lock is on. */
-    {.pixel = 3, .color = C_LOCK_ON, .led = ZMK_LED_NUMLOCK_BIT, .idle = C_LOCK_OFF},
+    {.pixel = 7, .color = C_LOCK_ON, .led = ZMK_LED_NUMLOCK_BIT, .idle = C_LOCK_OFF},
     {.pixel = 4, .color = C_TEAL},   /* KP_MULTIPLY (C1R2) */
     {.pixel = 8, .color = C_AMBER},  /* KP_N7 (C2R2) */
     {.pixel = 13, .color = C_AMBER}, /* KP_N8 (C3R2) */
