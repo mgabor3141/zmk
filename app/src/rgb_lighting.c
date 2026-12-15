@@ -399,9 +399,14 @@ struct layer_indicator_set {
 /* HINT_AT takes a web colour and scales it to the given level, so every hint
  * follows the brightness setting. Momentary layers (Nav, Function and the
  * status picture) are drawn at half brightness because they only appear while
- * the hand is on that layer; always-on hints such as Gaming stay at DIM. */
+ * the hand is on that layer; always-on hints such as Gaming stay at DIM.
+ *
+ * LEVEL is a fraction of BRT_MAX, the configured brightness ceiling, so the
+ * divisor is BRT_MAX and not 255. Getting that wrong dimmed every hint to a
+ * sixth of its value: only the pure reds (a lock lamp, the mute bar) still
+ * showed, and the rest looked like a keyboard with no hints at all. */
 #define HINT_AT(LEVEL, R, G, B)                                                                    \
-    {.r = ((LEVEL) * (R)) / 0xff, .g = ((LEVEL) * (G)) / 0xff, .b = ((LEVEL) * (B)) / 0xff}
+    {.r = ((LEVEL) * (R)) / BRT, .g = ((LEVEL) * (G)) / BRT, .b = ((LEVEL) * (B)) / BRT}
 
 #define C_SKY HINT_AT(HALF, 0x22, 0xD3, 0xEE)    /* cyan */
 #define C_AMBER HINT_AT(HALF, 0xFB, 0xBF, 0x24)  /* amber */
@@ -813,47 +818,6 @@ static bool usb_powered(void) {
 #endif
 }
 
-/* TEMPORARY DIAGNOSTIC: remove once the lamp refactor is verified on hardware.
- * Paints the numbers the lighting code is working with, in red, so a photo of
- * the right half says whether the mask, the gate and the tables are right.
- *   0 1 2 3 4   entry count of the first indicator set, bit 0..4 (19 = 0,1,4)
- *   11 16 21    number of indicator sets, bit 0..2 (6 = 11, 21)
- *   26          the layer mask carries Nav
- *   27          the hint gate is open
- *   29          hints_wanted() says yes
- */
-static void compose_debug(struct led_rgb *frame) {
-#if LAYER_STATE_AVAILABLE && IS_ENABLED(CONFIG_ZMK_RGB_UNDERGLOW_LAYER_INDICATORS)
-    struct led_rgb red = {.r = CONFIG_ZMK_RGB_UNDERGLOW_BRT_MAX, .g = 0, .b = 0};
-
-    uint8_t count = layer_indicator_sets[0].count;
-    for (int b = 0; b < 5; b++) {
-        if (count & BIT(b)) {
-            frame[b] = red;
-        }
-    }
-
-    const uint8_t bits[3] = {11, 16, 21};
-    for (int b = 0; b < 3; b++) {
-        if (ARRAY_SIZE(layer_indicator_sets) & BIT(b)) {
-            frame[bits[b]] = red;
-        }
-    }
-
-    if (layer_active(1)) {
-        frame[26] = red;
-    }
-    if (gate) {
-        frame[27] = red;
-    }
-    if (hints_wanted()) {
-        frame[29] = red;
-    }
-#else
-    ARG_UNUSED(frame);
-#endif
-}
-
 static bool lighting_allowed(void) {
     switch (zmk_activity_get_state()) {
     case ZMK_ACTIVITY_ACTIVE:
@@ -928,7 +892,6 @@ static void render_now(void) {
     compose_state(frame);
     compose_bar(frame);
     compose_hints(frame);
-    compose_debug(frame);
 
     if (status_wanted()) {
         build_status(frame);
