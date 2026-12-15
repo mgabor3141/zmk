@@ -737,19 +737,9 @@ static size_t build_status(struct led_rgb *frame) {
 #endif
 #endif
 
-    /* HID lock indicators */
-    zmk_hid_indicators_t led_flags = zmk_hid_indicators_get_current_profile();
-    if (led_flags & ZMK_LED_CAPSLOCK_BIT) {
-        frame[DT_PROP(UNDERGLOW_INDICATORS, capslock)] = ind_red;
-    }
-    if (led_flags & ZMK_LED_NUMLOCK_BIT) {
-        frame[DT_PROP(UNDERGLOW_INDICATORS, numlock)] = ind_red;
-    }
-    if (led_flags & ZMK_LED_SCROLLLOCK_BIT) {
-        frame[DT_PROP(UNDERGLOW_INDICATORS, scrolllock)] = ind_red;
-    }
-
-    /* Active layers, one pixel per layer ordinal. */
+    /* Active layers, one pixel per layer ordinal. Locks are not drawn here: each
+     * one lives on the layer that holds its key, as a lamp in that layer's hint
+     * table, so there is exactly one path that decides how a lock looks. */
     for (uint8_t i = 0; i < DT_PROP_LEN(UNDERGLOW_INDICATORS, layer_state); i++) {
         uint8_t pixel = underglow_layer_state[i];
         if (pixel == 0xFF) {

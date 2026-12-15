@@ -17,18 +17,6 @@ properties:
     type: array
     required: true
     description: LED pixel indices for right-hand battery bar graph
-  capslock:
-    type: int
-    required: true
-    description: LED pixel index for CapsLock indicator
-  numlock:
-    type: int
-    required: true
-    description: LED pixel index for NumLock indicator
-  scrolllock:
-    type: int
-    required: true
-    description: LED pixel index for ScrollLock indicator
   layer-state:
     type: array
     required: true
