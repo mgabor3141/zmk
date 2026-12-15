@@ -526,12 +526,23 @@ static const struct key_indicator gaming_indicators[] = {
     {.pixel = 15, .color = C_BLUE}, /* UP    (C3R4, the comma key) */
 };
 
+/* Magic: the five keys nobody presses often, Insert through Menu, on the home
+ * row. Dim slate, the same grey as an unbound F key. */
+static const struct key_indicator utility_indicators[] = {
+    {.pixel = 5, .color = C_BLANK},  /* H: Insert */
+    {.pixel = 9, .color = C_BLANK},  /* J: Print Screen */
+    {.pixel = 14, .color = C_BLANK}, /* K: Pause/Break */
+    {.pixel = 19, .color = C_BLANK}, /* L: Scroll Lock */
+    {.pixel = 24, .color = C_BLANK}, /* SEMI: Menu */
+};
+
 static const struct layer_indicator_set layer_indicator_sets[] = {
     {.layer = 1, .indicators = nav_indicators, .count = ARRAY_SIZE(nav_indicators)},
     {.layer = 2, .indicators = symbol_indicators, .count = ARRAY_SIZE(symbol_indicators)},
     {.layer = 3, .indicators = function_indicators, .count = ARRAY_SIZE(function_indicators)},
     {.layer = 5, .indicators = gaming_indicators, .count = ARRAY_SIZE(gaming_indicators)},
     {.layer = 6, .indicators = mouse_indicators, .count = ARRAY_SIZE(mouse_indicators)},
+    {.layer = 7, .indicators = utility_indicators, .count = ARRAY_SIZE(utility_indicators)},
 };
 
 #else /* left half */
