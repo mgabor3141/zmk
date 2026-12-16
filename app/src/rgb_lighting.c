@@ -151,6 +151,7 @@ static const struct hint_layer hint_layers[] = {
     {.layer = 3, .mode = HINT_MODE_LATE}, /* Function */
     {.layer = 5, .mode = HINT_MODE_NOW},  /* Gaming */
     {.layer = 6, .mode = HINT_MODE_NOW},  /* Mouse, switched by the pads */
+    {.layer = 7, .mode = HINT_MODE_LATE}, /* Magic */
 };
 
 static enum hint_mode hint_mode_for(uint8_t layer) {
@@ -160,6 +161,13 @@ static enum hint_mode hint_mode_for(uint8_t layer) {
         }
     }
     return HINT_MODE_NOW;
+}
+
+/* Whether a momentary layer's lights should be showing right now: used by the
+ * hint pass and by the lock lamps, so a lamp waits exactly as long as its
+ * layer's hints do. */
+static bool hints_showing(uint8_t layer) {
+    return layer_active(layer) && (hint_mode_for(layer) == HINT_MODE_NOW || gate);
 }
 
 /* HID indicator state, as the host last reported it; on a peripheral this
@@ -306,6 +314,7 @@ static void request_render(void) {
 
 /* Locks are red, matching the pixels the Magic layer already uses for them. */
 #define CAPS_WORD_COLOR {.r = DIM_LEVEL, .g = 0, .b = 0} /* dim: Caps Word */
+#define LOCK_OFF_COLOR {.r = STATE_LEVEL / 8, .g = STATE_LEVEL / 8, .b = STATE_LEVEL / 8}
 #define CAPS_LOCK_COLOR {.r = BRT_LEVEL, .g = 0, .b = 0} /* full: a real Caps Lock */
 #define NUMLOCK_COLOR {.r = STATE_LEVEL, .g = 0, .b = 0} /* half: NumLock */
 
@@ -317,9 +326,14 @@ static void request_render(void) {
 static bool caps_lock_on(void) { return (hid_leds & ZMK_LED_CAPSLOCK_BIT) != 0; }
 
 #if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
-#define NUMLOCK_PIXEL 3 /* RH C1R1, the key above the keypad */
+/* The lamps sit on the layers that hold their key: NumLock on Nav's "7", Scroll
+ * Lock on Magic's "7". Both go through hints_showing(), so a lamp waits for
+ * the same idle delay its layer's hints do. */
+#define NUMLOCK_PIXEL 7   /* RH C2R1, the "7" key on Nav */
+#define SCROLLLOCK_PIXEL 7 /* RH C2R1, the "7" key on Magic */
 
 static bool numlock_on(void) { return (hid_leds & ZMK_LED_NUMLOCK_BIT) != 0; }
+static bool scrolllock_on(void) { return (hid_leds & ZMK_LED_SCROLLLOCK_BIT) != 0; }
 #endif
 
 static bool state_wanted(void) {
@@ -332,7 +346,7 @@ static bool state_wanted(void) {
     }
 #endif
 #if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
-    return numlock_on() && layer_active(1);
+    return (numlock_on() && hints_showing(1)) || (scrolllock_on() && hints_showing(7));
 #else
     return false;
 #endif
@@ -379,10 +393,16 @@ static void compose_state(struct led_rgb *frame) {
     }
 
 #if DT_NODE_HAS_COMPAT(DT_ROOT, go60_rh)
-    /* The key above the keypad only carries the NumLock state while Nav, the
-     * layer that turns it into a key, is up. */
-    if (numlock_on() && layer_active(1)) {
-        frame[NUMLOCK_PIXEL] = (struct led_rgb)NUMLOCK_COLOR;
+    /* A lock shows as a lamp with two faces on the layer that holds its key:
+     * red while the lock is on, a faint grey while it is off, so the key still
+     * reads as a key. */
+    if (hints_showing(1)) {
+        frame[NUMLOCK_PIXEL] = numlock_on() ? (struct led_rgb)NUMLOCK_COLOR
+                                            : (struct led_rgb)LOCK_OFF_COLOR;
+    }
+    if (hints_showing(7)) {
+        frame[SCROLLLOCK_PIXEL] = scrolllock_on() ? (struct led_rgb)NUMLOCK_COLOR
+                                                  : (struct led_rgb)LOCK_OFF_COLOR;
     }
 #endif
 }
@@ -409,9 +429,13 @@ struct layer_indicator_set {
 /* HINT_AT takes a web colour and scales it to the given level, so every hint
  * follows the brightness setting. Momentary layers (Nav, Function and the
  * status picture) are drawn at half brightness because they only appear while
- * the hand is on that layer; always-on hints such as Gaming stay at DIM. */
+ * the hand is on that layer; always-on hints such as Gaming stay at DIM.
+ *
+ * LEVEL is a fraction of BRT_MAX, the configured brightness ceiling, so the
+ * divisor is BRT_MAX and not 255: dividing by 255 dimmed every hint to about a
+ * sixth of its value, leaving only the pure reds visible. */
 #define HINT_AT(LEVEL, R, G, B)                                                                    \
-    {.r = ((LEVEL) * (R)) / 0xff, .g = ((LEVEL) * (G)) / 0xff, .b = ((LEVEL) * (B)) / 0xff}
+    {.r = ((LEVEL) * (R)) / BRT, .g = ((LEVEL) * (G)) / BRT, .b = ((LEVEL) * (B)) / BRT}
 
 #define C_SKY HINT_AT(HALF, 0x22, 0xD3, 0xEE)    /* cyan */
 #define C_AMBER HINT_AT(HALF, 0xFB, 0xBF, 0x24)  /* amber */
