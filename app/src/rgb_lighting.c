@@ -550,14 +550,14 @@ static const struct key_indicator gaming_indicators[] = {
     {.pixel = 15, .color = C_BLUE}, /* UP    (C3R4, the comma key) */
 };
 
-/* Magic: the five keys nobody presses often, Insert through Menu, on the home
- * row. Dim slate, the same grey as an unbound F key. */
+/* Magic: the rare keys where a full-size keyboard has them. Dim slate, the same
+ * grey as an unbound F key. Scroll Lock is not here: it has a state, so it is
+ * drawn as a lamp in compose_state(). */
 static const struct key_indicator utility_indicators[] = {
-    {.pixel = 5, .color = C_BLANK},  /* H: Insert */
-    {.pixel = 9, .color = C_BLANK},  /* J: Print Screen */
-    {.pixel = 14, .color = C_BLANK}, /* K: Pause/Break */
-    {.pixel = 19, .color = C_BLANK}, /* L: Scroll Lock */
-    {.pixel = 24, .color = C_BLANK}, /* SEMI: Menu */
+    {.pixel = 3, .color = C_BLANK},  /* 6: Print Screen */
+    {.pixel = 12, .color = C_BLANK}, /* 8: Pause/Break */
+    {.pixel = 4, .color = C_BLANK},  /* Y: Insert */
+    {.pixel = 21, .color = C_BLANK}, /* the key by the right arrow: Menu */
 };
 
 static const struct layer_indicator_set layer_indicator_sets[] = {
