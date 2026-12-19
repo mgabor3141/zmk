@@ -152,7 +152,8 @@ int zmk_split_central_update_hid_indicator(zmk_hid_indicators_t indicators) {
 
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
 
-int zmk_split_central_update_layer_state(uint32_t layer_state, bool hints_gate, bool mic_muted) {
+int zmk_split_central_update_layer_state(uint32_t layer_state, bool hints_gate, bool mic_muted,
+                                          bool scroll_locked) {
     if (!active_transport || !active_transport->api ||
         !active_transport->api->get_available_source_ids || !active_transport->api->send_command) {
         return -ENODEV;
@@ -176,6 +177,7 @@ int zmk_split_central_update_layer_state(uint32_t layer_state, bool hints_gate, 
                             .layer_state = layer_state,
                             .hints_gate = hints_gate ? 1 : 0,
                             .mic_muted = mic_muted ? 1 : 0,
+                            .scroll_locked = scroll_locked ? 1 : 0,
                         },
                 },
         };

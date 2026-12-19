@@ -1,0 +1,8 @@
+# Copyright (c) 2026 The ZMK Contributors
+# SPDX-License-Identifier: MIT
+
+description: Scroll Lock latch, sends Scroll Lock usage
+
+compatible: "zmk,behavior-scroll-lock"
+
+include: zero_param.yaml

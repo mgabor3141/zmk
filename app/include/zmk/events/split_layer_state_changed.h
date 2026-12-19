@@ -18,6 +18,7 @@ struct zmk_split_layer_state_changed {
     uint32_t layer_state;
     bool hints_gate;
     bool mic_muted;
+    bool scroll_locked;
 };
 
 ZMK_EVENT_DECLARE(zmk_split_layer_state_changed);

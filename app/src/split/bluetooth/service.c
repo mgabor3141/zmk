@@ -109,15 +109,17 @@ static ssize_t split_svc_update_indicators(struct bt_conn *conn, const struct bt
 
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
 
-static struct zmk_split_layer_state_payload layer_state = {0, 0, 0};
+static struct zmk_split_layer_state_payload layer_state = {0, 0, 0, 0};
 
 static void split_svc_update_layer_state_callback(struct k_work *work) {
-    LOG_DBG("Raising split layer state changed event: %x gate %d mic %d", layer_state.layer_state,
-            layer_state.hints_gate, layer_state.mic_muted);
+    LOG_DBG("Raising split layer state changed event: %x gate %d mic %d scroll %d",
+            layer_state.layer_state, layer_state.hints_gate, layer_state.mic_muted,
+            layer_state.scroll_locked);
     raise_zmk_split_layer_state_changed(
         (struct zmk_split_layer_state_changed){.layer_state = layer_state.layer_state,
                                                .hints_gate = layer_state.hints_gate,
-                                               .mic_muted = layer_state.mic_muted});
+                                               .mic_muted = layer_state.mic_muted,
+                                               .scroll_locked = layer_state.scroll_locked});
 }
 
 static K_WORK_DEFINE(split_svc_update_layer_state_work, split_svc_update_layer_state_callback);

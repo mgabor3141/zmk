@@ -74,7 +74,8 @@ int zmk_split_transport_peripheral_command_handler(
         return raise_zmk_split_layer_state_changed((struct zmk_split_layer_state_changed){
             .layer_state = cmd.data.set_layer_state.layer_state,
             .hints_gate = cmd.data.set_layer_state.hints_gate,
-            .mic_muted = cmd.data.set_layer_state.mic_muted});
+            .mic_muted = cmd.data.set_layer_state.mic_muted,
+            .scroll_locked = cmd.data.set_layer_state.scroll_locked});
     }
 #endif
     default:

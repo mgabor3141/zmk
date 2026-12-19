@@ -81,6 +81,11 @@ config ZMK_BEHAVIOR_MIC_MUTE
     default y
     depends on DT_HAS_ZMK_BEHAVIOR_MIC_MUTE_ENABLED
 
+config ZMK_BEHAVIOR_SCROLL_LOCK
+    bool
+    default y
+    depends on DT_HAS_ZMK_BEHAVIOR_SCROLL_LOCK_ENABLED
+
 config ZMK_BEHAVIOR_MOUSE_KEY_PRESS
     bool
     default y

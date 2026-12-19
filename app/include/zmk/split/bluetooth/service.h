@@ -35,6 +35,7 @@ struct zmk_split_layer_state_payload {
     uint32_t layer_state;
     uint8_t hints_gate;
     uint8_t mic_muted;
+    uint8_t scroll_locked;
 } __packed;
 
 struct zmk_split_input_event_payload {

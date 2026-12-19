@@ -43,6 +43,7 @@
 #include <zmk/events/keycode_state_changed.h>
 #include <zmk/events/layer_state_changed.h>
 #include <zmk/events/mic_mute_state_changed.h>
+#include <zmk/events/scroll_lock_state_changed.h>
 #include <zmk/events/position_state_changed.h>
 #include <zmk/events/usb_conn_state_changed.h>
 
@@ -178,6 +179,10 @@ static zmk_hid_indicators_t hid_leds;
  * mirrored to the right half with the layer state. */
 static bool mic_muted;
 
+/* Scroll Lock latch: owned by the keyboard too (see behavior_scroll_lock.c),
+ * because no Wayland compositor reports Scroll Lock as a host LED. */
+static bool scroll_locked;
+
 #if LAYER_FEATURES
 
 /* Set when a late hint layer produces a keycode, which means the layer is being
@@ -201,7 +206,8 @@ static void request_render(void);
 
 static void sync_split_state(void) {
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_LAYER_STATE)
-    zmk_split_central_update_layer_state(zmk_keymap_layer_state(), gate, mic_muted);
+    zmk_split_central_update_layer_state(zmk_keymap_layer_state(), gate, mic_muted,
+                                         scroll_locked);
 #endif
 }
 
@@ -333,7 +339,7 @@ static bool caps_lock_on(void) { return (hid_leds & ZMK_LED_CAPSLOCK_BIT) != 0; 
 #define SCROLLLOCK_PIXEL 7 /* RH C2R1, the "7" key on Magic */
 
 static bool numlock_on(void) { return (hid_leds & ZMK_LED_NUMLOCK_BIT) != 0; }
-static bool scrolllock_on(void) { return (hid_leds & ZMK_LED_SCROLLLOCK_BIT) != 0; }
+static bool scrolllock_on(void) { return scroll_locked; }
 #endif
 
 static bool state_wanted(void) {
@@ -946,6 +952,11 @@ static int lighting_event_listener(const zmk_event_t *eh) {
         mic_muted = as_zmk_mic_mute_state_changed(eh)->muted;
         sync_split_state();
     }
+
+    if (as_zmk_scroll_lock_state_changed(eh)) {
+        scroll_locked = as_zmk_scroll_lock_state_changed(eh)->locked;
+        sync_split_state();
+    }
 #endif
 
     const struct zmk_hid_indicators_changed *leds = as_zmk_hid_indicators_changed(eh);
@@ -976,6 +987,7 @@ static int lighting_event_listener(const zmk_event_t *eh) {
     if (split) {
         split_layer_state = split->layer_state;
         mic_muted = split->mic_muted;
+        scroll_locked = split->scroll_locked;
         bool was = gate;
         gate = split->hints_gate;
         if (was != gate) {
@@ -999,6 +1011,7 @@ ZMK_SUBSCRIPTION(rgb_lighting, zmk_battery_state_changed);
 #endif
 #if LAYER_FEATURES
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_mic_mute_state_changed);
+ZMK_SUBSCRIPTION(rgb_lighting, zmk_scroll_lock_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_layer_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_caps_word_state_changed);
 ZMK_SUBSCRIPTION(rgb_lighting, zmk_endpoint_changed);
